@@ -7,6 +7,8 @@
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-03
+
 ### Added
 - Prometheus metrics for backend errors (`xspct_db_backend_errors_total`, by
   backend, query and kind) and Redis errors (`xspct_db_redis_errors_total`)
