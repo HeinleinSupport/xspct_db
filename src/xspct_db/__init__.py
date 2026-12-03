@@ -5,7 +5,12 @@
 xspct_db – Multi-backend database query service with Redis caching and Rspamd integration.
 """
 
-__version__ = "0.8.1"
+try:
+    from importlib.metadata import version as _pkg_version
+
+    __version__: str = _pkg_version("xspct_db")
+except Exception:  # package not installed (editable install not yet synced)
+    __version__ = "unknown"
 __author__ = "Carsten Rosenberg"
 __email__ = "c.rosenberg@heinlein-support.de"
 __license__ = "EUPL-1.2"
