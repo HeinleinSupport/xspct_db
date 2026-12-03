@@ -12,6 +12,7 @@ from typing import Any
 from cachetools import TTLCache
 
 from xspct_db import latency
+from xspct_db.metrics.registry import count_redis_error
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +164,7 @@ async def ping_redis(cfg: dict[str, Any]) -> None:
         reset_errors()
     except Exception as exc:
         logger.warning("Redis health check failed: %s", exc)
+        count_redis_error(cfg, "connect")
         record_error(str(exc), cfg)
 
 
@@ -268,6 +270,7 @@ async def get_object_with_source(
                 alias, neg = await pipe.execute()
     except Exception as exc:
         logger.error("%s - error getting redis alias %s: %s", s, key_alias, exc)
+        count_redis_error(cfg, "get")
         record_error(str(exc), cfg)
         return None, "miss", None
 
@@ -280,6 +283,7 @@ async def get_object_with_source(
                 raw = await connection.get(key_obj)
         except Exception as exc:
             logger.error("%s - error getting redis object %s: %s", s, key_obj, exc)
+            count_redis_error(cfg, "get")
             record_error(str(exc), cfg)
             return None, "miss", None
         if isinstance(raw, str):
@@ -292,6 +296,7 @@ async def get_object_with_source(
                 try:
                     ttl_remaining = await connection.ttl(key_obj)
                 except Exception:
+                    count_redis_error(cfg, "other")
                     ttl_remaining = -1
                 logger.debug(
                     "%s - L2 Redis cache hit (positive) for %s \u2192 alias=%s  ttl_remaining=%ds  keys=%s",
@@ -311,6 +316,7 @@ async def get_object_with_source(
                 try:
                     ttl_remaining = await connection.ttl(key_neg)
                 except Exception:
+                    count_redis_error(cfg, "other")
                     ttl_remaining = -1
                 logger.debug(
                     "%s - L2 Redis cache hit (negative) for %s  ttl_remaining=%ds",
@@ -388,6 +394,7 @@ async def get_objects_with_source(
             raw = await pipe.execute()
     except Exception as exc:
         logger.error("%s - error in batch alias lookup (%d keys): %s", s, len(pending), exc)
+        count_redis_error(cfg, "get")
         record_error(str(exc), cfg)
         return results
 
@@ -416,6 +423,7 @@ async def get_objects_with_source(
             raw_objs = await pipe.execute()
     except Exception as exc:
         logger.error("%s - error in batch object lookup (%d keys): %s", s, len(resolved), exc)
+        count_redis_error(cfg, "get")
         record_error(str(exc), cfg)
         return results
 
@@ -493,6 +501,8 @@ async def set_cache(
             await pipe.execute()
     except Exception as exc:
         logger.error("%s - error in set_cache pipeline: %s", s, exc)
+        if not isinstance(exc, (TypeError, ValueError)):  # JSON serialization failures are local.
+            count_redis_error(cfg, "set")
         record_error(str(exc), cfg)
 
 
@@ -521,4 +531,5 @@ async def set_negative_cache(s: str, neg_users: list[str], cfg: dict[str, Any]) 
             await pipe.execute()
     except Exception as exc:
         logger.error("%s - error in set_negative_cache pipeline: %s", s, exc)
+        count_redis_error(cfg, "set")
         record_error(str(exc), cfg)

@@ -9,12 +9,14 @@ background task, and a custom collector that exposes the existing
 ``stats.stats`` counters.
 
 When ``xspct_db_metrics_enabled`` is ``False`` (the default) this function
-returns immediately without importing ``prometheus_client``, so the library
-remains an optional dependency.
+returns immediately. The Prometheus client remains an optional dependency.
 """
 
 from __future__ import annotations
 
+import platform
+import time
+from functools import partial
 from typing import Any
 
 from aiohttp import web
@@ -32,7 +34,7 @@ def setup_metrics(app: web.Application, registry: Any = None) -> None:
         of the module-level default.  Pass a fresh registry in tests for
         isolation.
     """
-    from xspct_db import latency
+    from xspct_db import __version__, latency
 
     cfg: dict[str, Any] = app["config"]
     if not cfg.get("xspct_db_metrics_enabled", False):
@@ -55,10 +57,20 @@ def setup_metrics(app: web.Application, registry: Any = None) -> None:
     from .handlers import metrics_handler
     from .loop_lag import start_loop_lag_task, stop_loop_lag_task
     from .middleware import make_metrics_middleware
-    from .registry import histogram, register_stats_collector
+    from .registry import gauge, histogram, register_event_counters, register_stats_collector
 
-    # Register the stats.stats → Prometheus bridge collector.
-    register_stats_collector(registry=registry)
+    register_stats_collector(registry=registry, cfg=cfg)
+    register_event_counters(registry=registry)
+    build = gauge(
+        "xspct_db_build_info",
+        "xspct-db build and runtime information",
+        labels=["version", "python", "backends"],
+        registry=registry,
+    )
+    backends = ",".join(sorted(name for name, enabled in cfg.get("xspct_db_types_enabled", {}).items() if enabled))
+    build.clear()
+    build.labels(version=__version__, python=platform.python_version(), backends=backends).set(1)
+    gauge("xspct_db_start_time_seconds", "Service start time as a Unix timestamp", registry=registry).set(time.time())
 
     # Feed every latency sample into a Prometheus histogram as well, so real
     # quantiles can be computed across instances with histogram_quantile().
@@ -85,9 +97,10 @@ def setup_metrics(app: web.Application, registry: Any = None) -> None:
     app.middlewares.insert(0, mw)
 
     # /metrics route (replaces the old MetricsView).
-    app.router.add_get("/metrics", metrics_handler)
-    app.router.add_get("/metrics/", metrics_handler)
+    handler = partial(metrics_handler, registry=registry)
+    app.router.add_get("/metrics", handler)
+    app.router.add_get("/metrics/", handler)
 
     # Loop-lag background task.
-    app.on_startup.append(start_loop_lag_task)
+    app.on_startup.append(partial(start_loop_lag_task, registry=registry))
     app.on_cleanup.append(stop_loop_lag_task)

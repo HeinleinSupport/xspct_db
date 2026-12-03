@@ -23,7 +23,7 @@ def _reset_prefilter() -> None:
     """Reset module-level prefilter state between tests."""
     pf._domain_set = frozenset()
     pf._domain_set_active = False
-    pf._domain_set_loaded_at = 0.0
+    pf._domain_set_loaded_at = None
     pf._domain_set_expired_logged = False
     pf._file_mtime = 0.0
     pf._patterns = []

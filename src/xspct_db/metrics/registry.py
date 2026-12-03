@@ -12,6 +12,7 @@ factory function returns a no-op stub instead of a real metric object.
 from __future__ import annotations
 
 from typing import Any
+from weakref import WeakKeyDictionary
 
 DEFAULT_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
 
@@ -114,13 +115,14 @@ def counter(
     if not _HAS_PROMETHEUS:  # pragma: no cover
         return _NoOpMetric()
     reg = registry if registry is not None else REGISTRY
-    existing = _get_existing(reg, name + "_total")
+    total_name = name.removesuffix("_total") + "_total"
+    existing = _get_existing(reg, total_name)
     if existing is not None:
         return existing
     try:
         return Counter(name, doc, labels or [], registry=reg)
     except ValueError:
-        return _get_existing(reg, name + "_total") or _NoOpMetric()
+        return _get_existing(reg, total_name) or _NoOpMetric()
 
 
 def gauge(
@@ -175,17 +177,63 @@ def histogram(
 # ---------------------------------------------------------------------------
 
 
+_backend_errors: Any = _NoOpMetric()
+_redis_errors: Any = _NoOpMetric()
+_prefilter_reloads: Any = _NoOpMetric()
+
+
+def register_event_counters(registry: Any = None) -> None:
+    global _backend_errors, _redis_errors, _prefilter_reloads
+    _backend_errors = counter(
+        "xspct_db_backend_errors_total",
+        "Backend errors",
+        ["backend", "query", "kind"],
+        registry=registry,
+    )
+    _redis_errors = counter(
+        "xspct_db_redis_errors_total",
+        "Redis operation errors",
+        ["op"],
+        registry=registry,
+    )
+    _prefilter_reloads = counter(
+        "xspct_db_prefilter_reloads_total",
+        "Domain prefilter reload outcomes",
+        ["source", "result"],
+        registry=registry,
+    )
+
+
+def count_backend_error(cfg: dict[str, Any], backend: str, query: str, kind: str) -> None:
+    if cfg.get("xspct_db_metrics_enabled", False):
+        _backend_errors.labels(backend=backend, query=query, kind=kind).inc()
+
+
+def count_redis_error(cfg: dict[str, Any], op: str) -> None:
+    if cfg.get("xspct_db_metrics_enabled", False):
+        _redis_errors.labels(op=op).inc()
+
+
+def count_prefilter_reload(cfg: dict[str, Any], source: str, result: str) -> None:
+    if cfg.get("xspct_db_metrics_enabled", False):
+        _prefilter_reloads.labels(source=source, result=result).inc()
+
+
 class _StatsCollector:
     """A prometheus_client Collector that reads xspct_db stats on demand."""
+
+    def __init__(self) -> None:
+        self.cfg: dict[str, Any] = {}
 
     def describe(self) -> list[Any]:
         # Return empty to avoid metric name conflicts; collect() is authoritative.
         return []
 
     def collect(self) -> list[Any]:  # type: ignore[return]
-        if not _HAS_PROMETHEUS:  # pragma: no cover
+        if GaugeMetricFamily is None or CounterMetricFamily is None:  # pragma: no cover
             return []
         try:
+            from xspct_db import prefilter
             from xspct_db import stats as _stats
         except ImportError:  # pragma: no cover
             return []
@@ -274,7 +322,7 @@ class _StatsCollector:
                 "wildcard_domain_misses",
             ),
             (
-                "xspct_db_prefilter_domain_count",
+                "xspct_db_prefilter_domains",
                 "gauge",
                 "Current number of domains in the prefilter set",
                 "prefilter_domain_count",
@@ -314,6 +362,29 @@ class _StatsCollector:
                 m = GaugeMetricFamily(prom_name, doc)
                 m.add_metric([], float(val))
             metrics.append(m)
+
+        active, age, max_age = prefilter.prefilter_state(self.cfg)
+        metrics.extend(
+            [
+                GaugeMetricFamily("xspct_db_prefilter_domain_set_active", "Domain prefilter is active", value=int(active)),
+                GaugeMetricFamily("xspct_db_prefilter_domain_set_age_seconds", "Seconds since last valid load", value=age),
+                GaugeMetricFamily("xspct_db_prefilter_max_age_seconds", "Configured domain prefilter lifetime", value=max_age),
+            ]
+        )
+
+        connections = GaugeMetricFamily("xspct_db_pool_connections", "Current pool connections", labels=["pool"])
+        maximum = GaugeMetricFamily("xspct_db_pool_connections_max", "Configured pool capacity", labels=["pool"])
+        free = GaugeMetricFamily("xspct_db_pool_connections_free", "Idle pool connections", labels=["pool"])
+        for backend, query, size, limit, idle in _stats.iter_pool_connections(self.cfg):
+            if size < 0:
+                continue
+            label = [f"{backend}:{query}" if query is not None else backend]
+            connections.add_metric(label, size)
+            if limit is not None:
+                maximum.add_metric(label, limit)
+            if idle is not None:
+                free.add_metric(label, idle)
+        metrics.extend(family for family in (connections, maximum, free) if family.samples)
 
         # Per-span rolling latency baselines (median / p90 / p99 / max) plus the
         # anomaly counter.  These come from xspct_db.latency, which keeps a
@@ -390,19 +461,18 @@ class _StatsCollector:
         return metrics
 
 
-# Module-level singleton; registered when setup_metrics() is called.
-_stats_collector_instance: "_StatsCollector | None" = None
+_stats_collectors: WeakKeyDictionary[Any, _StatsCollector] = WeakKeyDictionary()
 
 
-def register_stats_collector(registry: Any = None) -> None:
+def register_stats_collector(registry: Any = None, *, cfg: dict[str, Any] | None = None) -> None:
     """Register the :class:`_StatsCollector` with *registry* (default: REGISTRY)."""
-    global _stats_collector_instance
     if not _HAS_PROMETHEUS:  # pragma: no cover
         return
     reg = registry if registry is not None else REGISTRY
-    if _stats_collector_instance is None:
-        _stats_collector_instance = _StatsCollector()
-    try:
-        reg.register(_stats_collector_instance)
-    except Exception:
-        pass  # already registered
+    collector = _stats_collectors.get(reg)
+    if collector is None:
+        collector = _StatsCollector()
+        reg.register(collector)
+        _stats_collectors[reg] = collector
+    if cfg is not None:
+        collector.cfg = cfg

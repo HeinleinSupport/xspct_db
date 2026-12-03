@@ -7,6 +7,27 @@
 
 ## Unreleased
 
+### Added
+- Prometheus metrics for backend errors (`xspct_db_backend_errors_total`, by
+  backend, query and kind) and Redis errors (`xspct_db_redis_errors_total`)
+- Live connection pool gauges for Redis, LDAP and MySQL
+  (`xspct_db_pool_connections`, `_max` and `_free`), read at scrape time
+- Domain prefilter health: `xspct_db_prefilter_domain_set_active`,
+  `_domain_set_age_seconds`, `_max_age_seconds` and
+  `xspct_db_prefilter_reloads_total` by source and result
+- `xspct_db_build_info` and `xspct_db_start_time_seconds`
+- Metrics reference with activation steps, a scrape example and PromQL examples
+  in `docs/guide/metrics.md`
+
+### Changed
+- **Breaking:** the HTTP and event-loop lag metrics now carry the `xspct_db_`
+  prefix: `xspct_db_http_requests_total`, `xspct_db_http_request_duration_seconds`,
+  `xspct_db_http_requests_in_flight` and `xspct_db_event_loop_lag_seconds`. The
+  previous names are no longer exported; update dashboards and alert rules
+- **Breaking:** `xspct_db_prefilter_domain_count` is now
+  `xspct_db_prefilter_domains`, because Promtool reserves the `_count` suffix for
+  histograms and summaries
+
 ## 0.8.1 (2026-10-13)
 
 ### Project

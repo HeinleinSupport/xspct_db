@@ -9,6 +9,7 @@ the service starts even without the ldap extra installed.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import timeit
 from typing import Any
@@ -20,6 +21,7 @@ from xspct_db.backends.base import (
     split_values_into_list,
     translate_entries,
 )
+from xspct_db.metrics.registry import count_backend_error
 from xspct_db.utils import timer
 
 logger = logging.getLogger(__name__)
@@ -35,6 +37,9 @@ async def create_pools(cfg: dict[str, Any]) -> None:
         import bonsai.asyncio
     except ImportError:
         logger.error("bonsai is not installed; LDAP backend is unavailable")
+        for qk, qv in cfg.get("xspct_db_queries", {}).items():
+            if qv.get("db_type") == "ldap":
+                count_backend_error(cfg, "ldap", qk, "pool_init")
         return
 
     for qk, qv in cfg.get("xspct_db_queries", {}).items():
@@ -52,6 +57,7 @@ async def create_pools(cfg: dict[str, Any]) -> None:
             _pools[qk] = bonsai.asyncio.AIOConnectionPool(cli, minconn=minconn, maxconn=maxconn)
             logger.info("LDAP pool created for %s: minconn=%d maxconn=%d", qk, minconn, maxconn)
         except Exception as exc:
+            count_backend_error(cfg, "ldap", qk, "pool_init")
             logger.exception("Failed to create LDAP pool for %s: %s", qk, exc)
 
 
@@ -92,20 +98,23 @@ async def query(
     Multiple users are combined into one ``(|filter1 filter2 …)`` OR filter,
     reducing round-trips to one per backend call regardless of user count.
     """
+    queries = cfg.get("xspct_db_queries", {})
     try:
         import bonsai
         import bonsai.asyncio  # noqa: F401
     except ImportError:
+        if queries.get(query_name, {}).get("db_type") == "ldap":
+            count_backend_error(cfg, "ldap", query_name, "connection")
         return userdata, user_to_pkey, "500 bonsai not installed"
 
     error: str | bool = False
-    queries = cfg.get("xspct_db_queries", {})
 
     if query_name not in queries or queries[query_name].get("db_type") != "ldap":
         logger.error("%s (%s) - (%s) - invalid or missing query config", s, timer(), query_name)
         return userdata, user_to_pkey, "500 invalid query config"
 
     if query_name not in _pools:
+        count_backend_error(cfg, "ldap", query_name, "connection")
         logger.error("%s (%s) - (%s) - no LDAP pool available", s, timer(), query_name)
         return userdata, user_to_pkey, "500 LDAP pool not initialised"
 
@@ -188,6 +197,7 @@ async def query(
     )
 
     attr_list = query_config.get("attr_list")
+    processing_results = False
 
     # Phase 3: execute the combined search once.
     try:
@@ -205,6 +215,13 @@ async def query(
                     **({"attrlist": attr_list} if attr_list else {}),
                 )
             except bonsai.errors.LDAPError as exc:
+                if isinstance(exc, bonsai.errors.TimeoutError):
+                    kind = "timeout"
+                elif isinstance(exc, (bonsai.errors.ConnectionError, bonsai.errors.ClosedConnection)):
+                    kind = "connection"
+                else:
+                    kind = "query"
+                count_backend_error(cfg, "ldap", query_name, kind)
                 logger.exception("%s (%s) - (%s) - LDAPError: %s", s, timer(), query_name, exc)
                 error = "500 LDAP query error"
                 search = []
@@ -216,6 +233,7 @@ async def query(
             logger.debug("%s (%s) - (%s) - ldap raw results: %s", s, timer(), query_name, search)
 
             # Phase 4: attribute result rows to input users and merge into userdata.
+            processing_results = True
             pkey_field = query_config.get("primary_key", "mail")
             effective_to_user: dict[str, tuple[str, Any]] = {
                 uf["effective_username"]: (uf["orig_username"], uf["force_prim_key"]) for uf in user_frags
@@ -273,9 +291,18 @@ async def query(
                     if uf["orig_username"] not in user_to_pkey:
                         if uf["effective_username"] in row_values or any(fv in row_values for fv in uf["frag_values"]):
                             user_to_pkey[uf["orig_username"]] = pk
+            processing_results = False
 
     except (bonsai.errors.LDAPError, bonsai.errors.AuthenticationError, Exception) as exc:
-        logger.exception("%s (%s) - (%s) - connection error: %s", s, timer(), query_name, exc)
+        if processing_results:
+            kind = "query"
+        elif isinstance(exc, (TimeoutError, asyncio.TimeoutError, bonsai.errors.TimeoutError)):
+            kind = "timeout"
+        else:
+            kind = "connection"
+        count_backend_error(cfg, "ldap", query_name, kind)
+        operation = "result processing" if processing_results else "connection"
+        logger.exception("%s (%s) - (%s) - %s error: %s", s, timer(), query_name, operation, exc)
         return userdata, user_to_pkey, "500 LDAP connection error"
 
     return userdata, user_to_pkey, error

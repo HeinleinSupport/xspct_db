@@ -21,28 +21,28 @@ def make_metrics_middleware(registry: Any = None) -> Any:
 
     Three metrics are recorded:
 
-    * ``http_requests_total{method, route, status}`` — Counter
-    * ``http_request_duration_seconds{method, route}`` — Histogram
-    * ``http_requests_in_flight`` — Gauge
+    * ``xspct_db_http_requests_total{method, route, status}`` — Counter
+    * ``xspct_db_http_request_duration_seconds{method, route}`` — Histogram
+    * ``xspct_db_http_requests_in_flight`` — Gauge
 
     *registry* is forwarded to the metric factories; pass a custom
     :class:`~prometheus_client.CollectorRegistry` in tests for isolation.
     """
     _requests_total = counter(
-        "http_requests_total",
+        "xspct_db_http_requests_total",
         "Total HTTP requests",
         labels=["method", "route", "status"],
         registry=registry,
     )
     _duration = histogram(
-        "http_request_duration_seconds",
+        "xspct_db_http_request_duration_seconds",
         "HTTP request duration in seconds",
         labels=["method", "route"],
         buckets=DEFAULT_BUCKETS,
         registry=registry,
     )
     _in_flight = gauge(
-        "http_requests_in_flight",
+        "xspct_db_http_requests_in_flight",
         "Number of HTTP requests currently being processed",
         registry=registry,
     )

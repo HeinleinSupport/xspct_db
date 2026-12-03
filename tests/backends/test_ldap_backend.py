@@ -50,6 +50,9 @@ def _make_bonsai_mock() -> MagicMock:
     # they work as exception types in except clauses.
     mock.errors = MagicMock()
     mock.errors.LDAPError = type("LDAPError", (Exception,), {})
+    mock.errors.TimeoutError = type("TimeoutError", (mock.errors.LDAPError,), {})
+    mock.errors.ConnectionError = type("ConnectionError", (mock.errors.LDAPError,), {})
+    mock.errors.ClosedConnection = type("ClosedConnection", (mock.errors.LDAPError,), {})
     mock.errors.AuthenticationError = type("AuthenticationError", (Exception,), {})
     mock.escape_filter_exp = lambda s: s
     return mock

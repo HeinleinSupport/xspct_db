@@ -25,6 +25,7 @@ curl -s -H "X-Api-Key: your-key" \
 guide/installation
 guide/configuration
 guide/api
+guide/metrics
 guide/development
 ```
 

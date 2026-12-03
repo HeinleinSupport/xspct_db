@@ -19,8 +19,8 @@ Returns `200 Pong`. Lightweight health check.
 
 ### `GET /metrics`
 
-Returns Prometheus-compatible text metrics.
-Authentication is optional and controlled by `xspct_db_metrics_auth`.
+Returns Prometheus-compatible text metrics. The endpoint is disabled by default.
+See [Prometheus metrics](metrics.md) for activation, authentication and example queries.
 
 **Metrics exposed:**
 

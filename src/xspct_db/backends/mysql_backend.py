@@ -8,6 +8,7 @@ aiomysql is an optional dependency – import errors are caught at query time.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import timeit
@@ -20,9 +21,24 @@ from xspct_db.backends.base import (
     split_values_into_list,
     translate_entries,
 )
+from xspct_db.metrics.registry import count_backend_error
 from xspct_db.utils import timer
 
 logger = logging.getLogger(__name__)
+
+
+def _failure_kind(exc: Exception, default: str) -> str:
+    timeout_errors = (TimeoutError, asyncio.TimeoutError)
+    if isinstance(exc, timeout_errors) or isinstance(exc.__cause__, timeout_errors):
+        return "timeout"
+    if default == "query":
+        from pymysql.constants import CR
+        from pymysql.err import OperationalError
+
+        if isinstance(exc, OperationalError) and exc.args and exc.args[0] in (CR.CR_SERVER_GONE_ERROR, CR.CR_SERVER_LOST):
+            return "connection"
+    return default
+
 
 _pools: dict[str, Any] = {}
 
@@ -33,6 +49,9 @@ async def create_pools(cfg: dict[str, Any]) -> None:
         import aiomysql
     except ImportError:
         logger.error("aiomysql is not installed; MySQL backend is unavailable")
+        for qk, qv in cfg.get("xspct_db_queries", {}).items():
+            if qv.get("db_type") == "mysql":
+                count_backend_error(cfg, "mysql", qk, "pool_init")
         return
 
     for qk, qv in cfg.get("xspct_db_queries", {}).items():
@@ -53,6 +72,7 @@ async def create_pools(cfg: dict[str, Any]) -> None:
             )
             logger.info("MySQL pool created for %s: minconn=%d maxconn=%d", qk, minconn, maxconn)
         except Exception as exc:
+            count_backend_error(cfg, "mysql", qk, "pool_init")
             logger.exception("Failed to create MySQL pool for %s: %s", qk, exc)
 
 
@@ -151,19 +171,22 @@ async def query(
     All users are combined into one query using OR-joined WHERE fragments,
     reducing round-trips to one per backend call regardless of user count.
     """
+    queries = cfg.get("xspct_db_queries", {})
     try:
         import aiomysql
     except ImportError:
+        if queries.get(query_name, {}).get("db_type") == "mysql":
+            count_backend_error(cfg, "mysql", query_name, "connection")
         return userdata, user_to_pkey, "500 aiomysql not installed"
 
     error: str | bool = False
-    queries = cfg.get("xspct_db_queries", {})
 
     if query_name not in queries or queries[query_name].get("db_type") != "mysql":
         logger.error("%s (%s) - (%s) - invalid or missing query config", s, timer(), query_name)
         return userdata, user_to_pkey, "500 invalid query config"
 
     if query_name not in _pools:
+        count_backend_error(cfg, "mysql", query_name, "connection")
         logger.error("%s (%s) - (%s) - no MySQL pool available", s, timer(), query_name)
         return userdata, user_to_pkey, "500 MySQL pool not initialised"
 
@@ -264,6 +287,7 @@ async def query(
                     logger.debug("%s (%s) - (%s) - cursor descr: %s", s, timer(), query_name, cur.description)
                     logger.debug("%s (%s) - (%s) - mysql raw results: %s", s, timer(), query_name, search)
             except aiomysql.Error as exc:
+                count_backend_error(cfg, "mysql", query_name, _failure_kind(exc, "query"))
                 logger.exception("%s (%s) - (%s) - aiomysql.Error: %s", s, timer(), query_name, exc)
                 return userdata, user_to_pkey, "500 MySQL query error"
 
@@ -273,6 +297,7 @@ async def query(
             logger.debug("%s (%s) - (%s) - mysql query took %.5fs", s, timer(), query_name, elapsed)
 
     except Exception as exc:
+        count_backend_error(cfg, "mysql", query_name, _failure_kind(exc, "connection"))
         logger.exception("%s (%s) - (%s) - pool error: %s", s, timer(), query_name, exc)
         return userdata, user_to_pkey, "500 MySQL connection error"
 

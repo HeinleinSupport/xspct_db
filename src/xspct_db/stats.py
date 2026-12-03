@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
+from collections.abc import Iterator
+from operator import index
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -90,12 +93,75 @@ def update_query_stats(qk: str, elapsed: float) -> None:
         entry["time_max"] = elapsed
 
 
-def sample_pool_connections(cfg: dict[str, Any]) -> None:
-    """Sample open connection counts for all pools and accumulate into ``stats['pool_connections']``."""
+_unreadable_pools: set[tuple[str, str | None]] = set()
 
-    def _record(key: str, open_conns: int, limit: int | None = None) -> None:
+
+def _log_pool_read_error(backend: str, query: str | None, exc: Exception) -> None:
+    key = (backend, query)
+    if key not in _unreadable_pools:
+        _unreadable_pools.add(key)
+        logger.warning("Cannot read %s pool statistics for %s: %s", backend, query, exc)
+
+
+def iter_pool_connections(
+    cfg: dict[str, Any],
+) -> Iterator[tuple[str, str | None, int, int | None, int | None]]:
+    """Yield backend, query, current size, capacity and idle connections."""
+    from xspct_db import cache
+
+    if cache.connection is not None:
+        try:
+            pool = cache.connection.connection_pool
+            available = getattr(pool, "_available_connections", None)
+            idle = len(available) if available is not None else None
+            try:
+                size = pool._created_connections
+            except AttributeError:
+                size = len(pool._in_use_connections) + len(pool._available_connections)
+            limit = int(cfg.get("xspct_db_redis_cache", {}).get("max_connections", -1))
+            yield "redis", None, index(size), limit if limit > 0 else None, idle
+        except Exception as exc:
+            _log_pool_read_error("redis", None, exc)
+
+    for backend in ("ldap", "mysql"):
+        if not cfg.get("xspct_db_types_enabled", {}).get(backend):
+            continue
+        mod = sys.modules.get(f"xspct_db.backends.{backend}_backend")
+        if mod is None:
+            continue
+        for query, pool in mod._pools.items():
+            try:
+                if backend == "ldap":
+                    idle = getattr(pool, "idle_connection", None)
+                    size = getattr(pool, "size", None)
+                    if size is None:
+                        size = pool.idle_connection + pool.shared_connection
+                    pool_limit = getattr(pool, "max_connection", getattr(pool, "maxconn", None))
+                else:
+                    size = pool.size
+                    idle = getattr(pool, "freesize", None)
+                    pool_limit = getattr(pool, "maxsize", None)
+                limit = cfg.get("xspct_db_queries", {}).get(query, {}).get("pool_maxconn")
+                if limit is None:
+                    limit = cfg.get(f"xspct_db_{backend}_pool_maxconn", pool_limit)
+                limit = int(limit) if limit is not None else None
+                yield (
+                    backend,
+                    query,
+                    index(size),
+                    limit if limit and limit > 0 else None,
+                    index(idle) if idle is not None else None,
+                )
+            except Exception as exc:
+                _log_pool_read_error(backend, query, exc)
+
+
+def sample_pool_connections(cfg: dict[str, Any]) -> None:
+    """Sample open connection counts for the periodic log."""
+    for backend, query, open_conns, limit, _idle in iter_pool_connections(cfg):
         if open_conns < 0:
-            return
+            continue
+        key = query if query is not None else backend
         s = stats["pool_connections"].setdefault(key, {"min": float("inf"), "max": 0, "sum": 0.0, "count": 0, "limit": None})
         if s["limit"] is None and limit is not None:
             s["limit"] = limit
@@ -105,45 +171,6 @@ def sample_pool_connections(cfg: dict[str, Any]) -> None:
             s["max"] = open_conns
         s["sum"] += open_conns
         s["count"] += 1
-
-    # Redis
-    from xspct_db import cache  # local import to avoid circular deps
-
-    if cache.connection is not None:
-        pool = cache.connection.connection_pool
-        try:
-            rc = pool._created_connections
-        except AttributeError:
-            try:
-                rc = len(pool._in_use_connections) + len(pool._available_connections)
-            except (AttributeError, TypeError):
-                rc = -1
-        redis_limit = int(cfg["xspct_db_redis_cache"].get("max_connections", -1))
-        _record("redis", rc, limit=redis_limit if redis_limit > 0 else None)
-
-    # LDAP
-    if cfg.get("xspct_db_types_enabled", {}).get("ldap"):
-        import sys as _sys
-
-        _ldap_mod = _sys.modules.get("xspct_db.backends.ldap_backend")
-        if _ldap_mod is not None:
-            for qk, pool in _ldap_mod._pools.items():
-                try:
-                    _record(qk, pool.size, limit=getattr(pool, "maxconn", None))
-                except Exception:
-                    pass
-
-    # MySQL
-    if cfg.get("xspct_db_types_enabled", {}).get("mysql"):
-        import sys as _sys
-
-        _mysql_mod = _sys.modules.get("xspct_db.backends.mysql_backend")
-        if _mysql_mod is not None:
-            for qk, pool in _mysql_mod._pools.items():
-                try:
-                    _record(qk, pool.size, limit=getattr(pool, "maxsize", None))
-                except Exception:
-                    pass
 
 
 def log_stats(cfg: dict[str, Any]) -> None:

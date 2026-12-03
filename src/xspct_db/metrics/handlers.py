@@ -14,7 +14,7 @@ from ..auth import verify_metrics_auth
 from ..utils import generate_session_id
 
 
-async def metrics_handler(request: web.Request) -> web.Response:
+async def metrics_handler(request: web.Request, *, registry: Any = None) -> web.Response:
     """Serve Prometheus text metrics with optional auth and TTL caching."""
     from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
@@ -40,7 +40,7 @@ async def metrics_handler(request: web.Request) -> web.Response:
 
     body: bytes | None = cache.get("latest")
     if body is None:
-        body = generate_latest(REGISTRY)
+        body = generate_latest(REGISTRY if registry is None else registry)
         cache["latest"] = body
 
     return web.Response(

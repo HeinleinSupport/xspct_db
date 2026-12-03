@@ -51,6 +51,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from xspct_db import stats as _stats
+from xspct_db.metrics.registry import count_prefilter_reload, count_redis_error
 
 if TYPE_CHECKING:
     from aiohttp import web
@@ -64,7 +65,7 @@ logger = logging.getLogger(__name__)
 # Domain filter state
 _domain_set: frozenset[str] = frozenset()
 _domain_set_active: bool = False  # False = bypass (no valid set yet / expired)
-_domain_set_loaded_at: float = 0.0  # monotonic time of last valid load
+_domain_set_loaded_at: float | None = None  # monotonic time of last valid load
 _domain_set_expired_logged: bool = False  # suppress repeated expiry log lines
 _file_mtime: float = 0.0  # last seen mtime of the domain file
 
@@ -77,7 +78,7 @@ _patterns: list[re.Pattern[str]] = []
 # ---------------------------------------------------------------------------
 
 
-def _load_file(path: str) -> frozenset[str]:
+def _load_file(path: str, failures: set[str] | None = None) -> frozenset[str]:
     """Read a domain file and return a frozenset of lower-cased domain strings.
 
     Lines starting with ``#`` (after stripping) and blank lines are ignored.
@@ -92,11 +93,13 @@ def _load_file(path: str) -> frozenset[str]:
                     domains.add(stripped.lower())
         return frozenset(domains)
     except Exception as exc:
+        if failures is not None:
+            failures.add("file")
         logger.error("prefilter: error reading domain file %s: %s", path, exc)
         return frozenset()
 
 
-async def _load_redis(cfg: dict[str, Any]) -> frozenset[str]:
+async def _load_redis(cfg: dict[str, Any], failures: set[str] | None = None) -> frozenset[str]:
     """Fetch the domain set from a Redis SET key (SMEMBERS).
 
     Returns an empty frozenset when Redis is not configured, the key is not
@@ -105,6 +108,8 @@ async def _load_redis(cfg: dict[str, Any]) -> frozenset[str]:
     from xspct_db import cache  # local import to avoid circular dependency
 
     if cache.connection is None:
+        if failures is not None and cfg.get("xspct_db_prefilter_domains", {}).get("redis_key"):
+            failures.add("redis")
         logger.warning("prefilter: Redis source configured but cache.connection is None")
         return frozenset()
 
@@ -116,11 +121,14 @@ async def _load_redis(cfg: dict[str, Any]) -> frozenset[str]:
         members = await cache.connection.smembers(redis_key)
         return frozenset(m.lower() for m in members if m)
     except Exception as exc:
+        if failures is not None:
+            failures.add("redis")
+        count_redis_error(cfg, "get")
         logger.error("prefilter: error fetching Redis key %s: %s", redis_key, exc)
         return frozenset()
 
 
-def _build_domain_set_sync(cfg: dict[str, Any]) -> frozenset[str]:
+def _build_domain_set_sync(cfg: dict[str, Any], failures: set[str] | None = None) -> frozenset[str]:
     """Build a domain frozenset from inline + file sources (synchronous).
 
     Used at startup before the event loop is fully running for async calls.
@@ -138,15 +146,15 @@ def _build_domain_set_sync(cfg: dict[str, Any]) -> frozenset[str]:
     # File
     path = dcfg.get("file", "")
     if path:
-        domains.update(_load_file(path))
+        domains.update(_load_file(path, failures))
 
     return frozenset(domains)
 
 
-async def _build_domain_set_full(cfg: dict[str, Any]) -> frozenset[str]:
+async def _build_domain_set_full(cfg: dict[str, Any], failures: set[str] | None = None) -> frozenset[str]:
     """Build a domain frozenset from all sources (async — includes Redis)."""
-    domains: set[str] = set(_build_domain_set_sync(cfg))
-    redis_members = await _load_redis(cfg)
+    domains: set[str] = set(_build_domain_set_sync(cfg, failures))
+    redis_members = await _load_redis(cfg, failures)
     domains.update(redis_members)
     return frozenset(domains)
 
@@ -162,7 +170,7 @@ def _compile_patterns(cfg: dict[str, Any]) -> list[re.Pattern[str]]:
     return compiled
 
 
-def _validate_and_apply(new_set: frozenset[str], cfg: dict[str, Any]) -> None:
+def _validate_and_apply(new_set: frozenset[str], cfg: dict[str, Any]) -> bool:
     """Validate *new_set* and update module-level state.
 
     * Valid (≥ ``min_domains``) → replace ``_domain_set``, update timestamp,
@@ -179,10 +187,10 @@ def _validate_and_apply(new_set: frozenset[str], cfg: dict[str, Any]) -> None:
         # Accept any set when min_domains == 0; require >= min_domains otherwise.
         if min_domains > 0 and len(new_set) < min_domains:
             _log_defunct(new_set, min_domains)
-            return
+            return False
     else:
         _log_defunct(new_set, min_domains)
-        return
+        return False
 
     _domain_set = new_set
     _domain_set_active = True
@@ -190,6 +198,22 @@ def _validate_and_apply(new_set: frozenset[str], cfg: dict[str, Any]) -> None:
     _domain_set_expired_logged = False
     logger.info("prefilter: domain set updated with %d entries", len(new_set))
     _stats.stats["prefilter_domain_count"] = len(new_set)
+    return True
+
+
+async def _reload_domains(cfg: dict[str, Any], *, redis_only: bool = False) -> None:
+    dcfg = cfg.get("xspct_db_prefilter_domains", {})
+    failures: set[str] = set()
+    if redis_only:
+        new_set = await _load_redis(cfg, failures)
+    else:
+        new_set = await _build_domain_set_full(cfg, failures)
+
+    outcome = "ok" if _validate_and_apply(new_set, cfg) else "defunct"
+    if not redis_only and dcfg.get("file"):
+        count_prefilter_reload(cfg, "file", "error" if "file" in failures else outcome)
+    if dcfg.get("redis_key"):
+        count_prefilter_reload(cfg, "redis", "error" if "redis" in failures else outcome)
 
 
 def _log_defunct(new_set: frozenset[str], min_domains: int) -> None:
@@ -209,6 +233,22 @@ def _log_defunct(new_set: frozenset[str], min_domains: int) -> None:
         )
 
 
+def _domain_age() -> float:
+    if _domain_set_loaded_at is None:
+        return -1
+    return time.monotonic() - _domain_set_loaded_at
+
+
+def prefilter_state(cfg: dict[str, Any]) -> tuple[bool, float, float]:
+    """Return effective domain-filter activity, age and limit without mutating state."""
+    dcfg = cfg.get("xspct_db_prefilter_domains", {})
+    max_age = float(dcfg.get("max_age", 0))
+    if not (cfg.get("xspct_db_prefilter", {}).get("enabled") and dcfg.get("enabled")):
+        return False, -1, max_age
+    age = _domain_age()
+    return _domain_set_active and (max_age <= 0 or age <= max_age), age, max_age
+
+
 def _check_expiry(cfg: dict[str, Any]) -> bool:
     """Return True when the domain set is currently active (not expired).
 
@@ -225,7 +265,7 @@ def _check_expiry(cfg: dict[str, Any]) -> bool:
     if max_age <= 0:
         return True
 
-    age = time.monotonic() - _domain_set_loaded_at
+    age = _domain_age()
     if age <= max_age:
         return True
 
@@ -340,6 +380,7 @@ async def _file_watcher(cfg: dict[str, Any]) -> None:
         try:
             mtime = os.stat(path).st_mtime
         except OSError:
+            count_prefilter_reload(cfg, "file", "error")
             logger.warning("prefilter: domain file not found: %s", path)
             continue
 
@@ -348,8 +389,7 @@ async def _file_watcher(cfg: dict[str, Any]) -> None:
 
         _file_mtime = mtime
         logger.info("prefilter: domain file changed, reloading from %s", path)
-        new_set = await _build_domain_set_full(cfg)
-        _validate_and_apply(new_set, cfg)
+        await _reload_domains(cfg)
 
 
 async def _redis_watcher(cfg: dict[str, Any]) -> None:
@@ -375,6 +415,7 @@ async def _redis_watcher(cfg: dict[str, Any]) -> None:
             await pubsub.subscribe(redis_channel)
             logger.info("prefilter: subscribed to Redis channel %r", redis_channel)
         except Exception as exc:
+            count_redis_error(cfg, "pubsub")
             logger.error("prefilter: failed to subscribe to %r: %s", redis_channel, exc)
             pubsub = None
 
@@ -387,11 +428,11 @@ async def _redis_watcher(cfg: dict[str, Any]) -> None:
                 message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
                 if message and message.get("type") == "message":
                     logger.info("prefilter: pub/sub reload signal on channel %r", redis_channel)
-                    new_set = await _load_redis(cfg)
-                    _validate_and_apply(new_set, cfg)
+                    await _reload_domains(cfg, redis_only=True)
                     last_reload = time.monotonic()
                     continue
             except Exception as exc:
+                count_redis_error(cfg, "pubsub")
                 logger.warning("prefilter: pub/sub get_message error: %s", exc)
         else:
             await asyncio.sleep(1)
@@ -399,8 +440,7 @@ async def _redis_watcher(cfg: dict[str, Any]) -> None:
         # Safety-net periodic reload
         if reload_interval > 0 and time.monotonic() - last_reload >= reload_interval:
             logger.debug("prefilter: safety-net Redis reload")
-            new_set = await _load_redis(cfg)
-            _validate_and_apply(new_set, cfg)
+            await _reload_domains(cfg, redis_only=True)
             last_reload = time.monotonic()
 
 
@@ -461,8 +501,7 @@ async def start(app: "web.Application", cfg: dict[str, Any]) -> None:
                 _file_mtime = 0.0
 
         # Initial load (async — includes Redis)
-        new_set = await _build_domain_set_full(cfg)
-        _validate_and_apply(new_set, cfg)
+        await _reload_domains(cfg)
 
     # Start background tasks
     tasks: list[asyncio.Task] = []

@@ -9,6 +9,7 @@ import logging
 from typing import Any
 
 from xspct_db.backends.base import merge_userdata, split_values_into_list, translate_entries
+from xspct_db.metrics.registry import count_backend_error
 from xspct_db.utils import timer
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ async def query(
         yaml_root = query_config.get("yaml_root", query_name)
         yaml_data: dict[str, Any] = cfg.get("xspct_db_yaml_data", {}).get(yaml_root, {})
     except (KeyError, Exception) as exc:
+        count_backend_error(cfg, "yaml", query_name, "query")
         logger.exception(
             "%s (%s) - (%s) - Exception accessing yaml_data: %s",
             s,
@@ -193,6 +195,7 @@ async def query(
             logger.debug("%s (%s) - (%s) - after search: %s", s, timer(), query_name, u)
 
     except Exception as exc:
+        count_backend_error(cfg, "yaml", query_name, "query")
         logger.exception(
             "%s (%s) - (%s) - Exception: %s",
             s,

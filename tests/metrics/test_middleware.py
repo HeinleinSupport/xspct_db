@@ -67,20 +67,20 @@ async def test_successful_request_increments_counter(reg: CollectorRegistry):
 
     # Counter must have been incremented exactly once
     counter_val = reg.get_sample_value(
-        "http_requests_total",
+        "xspct_db_http_requests_total",
         labels={"method": "GET", "route": "/users/{id}", "status": "200"},
     )
     assert counter_val == 1.0
 
     # Histogram bucket must have an observation
     bucket_val = reg.get_sample_value(
-        "http_request_duration_seconds_count",
+        "xspct_db_http_request_duration_seconds_count",
         labels={"method": "GET", "route": "/users/{id}"},
     )
     assert bucket_val == 1.0
 
     # in_flight must be back at 0
-    in_flight = reg.get_sample_value("http_requests_in_flight")
+    in_flight = reg.get_sample_value("xspct_db_http_requests_in_flight")
     assert in_flight == 0.0
 
 
@@ -92,7 +92,7 @@ async def test_two_ids_share_route_pattern(reg: CollectorRegistry):
         await c.get("/users/42")
 
     counter_val = reg.get_sample_value(
-        "http_requests_total",
+        "xspct_db_http_requests_total",
         labels={"method": "GET", "route": "/users/{id}", "status": "200"},
     )
     assert counter_val == 2.0
@@ -108,7 +108,7 @@ async def test_http_not_found_uses_unmatched_label(reg: CollectorRegistry):
         assert resp.status == 404
 
     counter_val = reg.get_sample_value(
-        "http_requests_total",
+        "xspct_db_http_requests_total",
         labels={"method": "GET", "route": "<unmatched>", "status": "404"},
     )
     assert counter_val == 1.0
@@ -122,13 +122,13 @@ async def test_http_exception_records_status_label(reg: CollectorRegistry):
         assert resp.status == 404
 
     counter_val = reg.get_sample_value(
-        "http_requests_total",
+        "xspct_db_http_requests_total",
         labels={"method": "GET", "route": "/users/{id}", "status": "404"},
     )
     assert counter_val == 1.0
 
     # in_flight must be 0 after re-raise
-    assert reg.get_sample_value("http_requests_in_flight") == 0.0
+    assert reg.get_sample_value("xspct_db_http_requests_in_flight") == 0.0
 
 
 async def test_generic_exception_records_500_and_decrements_in_flight(reg: CollectorRegistry):
@@ -140,12 +140,12 @@ async def test_generic_exception_records_500_and_decrements_in_flight(reg: Colle
         assert resp.status == 500
 
     counter_val = reg.get_sample_value(
-        "http_requests_total",
+        "xspct_db_http_requests_total",
         labels={"method": "GET", "route": "/users/{id}", "status": "500"},
     )
     assert counter_val == 1.0
 
-    assert reg.get_sample_value("http_requests_in_flight") == 0.0
+    assert reg.get_sample_value("xspct_db_http_requests_in_flight") == 0.0
 
 
 async def test_metrics_path_not_recorded(reg: CollectorRegistry):

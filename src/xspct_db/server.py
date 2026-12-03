@@ -17,6 +17,7 @@ from aiohttp_pydantic import oas
 from xspct_db import __version__, cache, latency
 from xspct_db import config as cfg_mod
 from xspct_db.metrics import setup_metrics
+from xspct_db.metrics.registry import count_redis_error
 from xspct_db.routes import compile_wildcard_rules, setup_routes
 
 try:
@@ -59,6 +60,7 @@ async def _on_startup(app: web.Application) -> None:
                 pool_timeout,
             )
         except Exception as exc:
+            count_redis_error(cfg, "connect")
             logger.error("Error creating Redis connection pool: %s", exc)
 
     if cfg.get("xspct_db_types_enabled", {}).get("ldap"):

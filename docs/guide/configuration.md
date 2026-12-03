@@ -45,10 +45,12 @@ xspct_db_tls:
 
 ## Metrics
 
+See [Prometheus metrics](metrics.md) for activation, scrape settings and the metric reference.
+
 ```yaml
 xspct_db_metrics_auth:
   enabled: false        # require auth on /metrics
-  api_key: true         # accept the API key as bearer
+  api_key: true         # accept the configured API key header
   basic_auth_users:     # map of user: password (plain-text)
     monitor: secret
 ```
