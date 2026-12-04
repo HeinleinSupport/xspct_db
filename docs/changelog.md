@@ -7,6 +7,8 @@
 
 ## Unreleased
 
+## 0.9.1 — 2026-12-04
+
 ### Added
 - `xspct_db_metrics_api_key`: dedicated key (string or list, for rotation) that
   authenticates `/metrics` in the API key header. Keys, Basic user names and
