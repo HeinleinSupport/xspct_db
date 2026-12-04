@@ -45,5 +45,6 @@ async def metrics_handler(request: web.Request, *, registry: Any = None) -> web.
 
     return web.Response(
         body=body,
-        headers={"Content-Type": CONTENT_TYPE_LATEST},
+        # Authenticated by a header, so a shared HTTP cache must never serve it by URL alone.
+        headers={"Content-Type": CONTENT_TYPE_LATEST, "Cache-Control": "no-store"},
     )

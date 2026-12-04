@@ -38,11 +38,8 @@ def base_cfg() -> dict[str, Any]:
         "xspct_db_stats_enabled": False,
         "xspct_db_stats_interval": 60,
         "xspct_db_stats_sample_interval": 10,
-        "xspct_db_metrics_auth": {
-            "enabled": False,
-            "api_key": True,
-            "basic_auth_users": {},
-        },
+        "xspct_db_metrics_api_key": ["metrics-key"],
+        "xspct_db_metrics_auth": {"basic_auth_users": {}},
         "xspct_db_tls": {
             "tls_enabled": False,
             "tls_cert": "",

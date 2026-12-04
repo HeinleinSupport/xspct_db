@@ -16,18 +16,51 @@ In the service configuration:
 ```yaml
 xspct_db_metrics_enabled: true
 xspct_db_metrics_cache_ttl: 5  # seconds; 0 disables scrape caching
+xspct_db_metrics_api_key: "<secret used only for /metrics>"  # a list allows key rotation
 xspct_db_metrics_auth:
-  enabled: true
-  api_key: false
-  basic_auth_users:
+  basic_auth_users:            # optional alternative: HTTP Basic users
     monitor: "<same password as the Prometheus password file>"
 ```
 
-Metrics authentication is optional and disabled by default. With `api_key: true`,
-an existing API key is also accepted via the configured API key header.
-Use TLS if the scrape crosses an untrusted network.
+## Authentication
 
-Example Prometheus configuration for a local service:
+`/metrics` always requires authentication. A request is accepted with either:
+
+- a key from `xspct_db_metrics_api_key`, sent in the header named by
+  `xspct_db_api_header` (default `X-Api-Key`), or
+- HTTP Basic credentials from `xspct_db_metrics_auth.basic_auth_users`.
+
+The metrics key is separate from `xspct_db_api_key`: a query key does not open
+`/metrics`, and a metrics key does not open the query endpoints. The service does
+not check that the two secrets differ, so choose a different value for the metrics
+key. The permissive mode `xspct_db_api_key_verify_fail: false` does not apply to
+`/metrics`.
+
+If neither a metrics key nor a Basic user is configured, the endpoint rejects
+every request with `401` and the service logs an error at startup. Keys, user
+names and passwords must be non-empty strings (quote numeric values). Invalid
+entries, such as numbers, `true`, nested mappings or blank list items, are ignored
+with a warning and never match. To configure nothing, leave the key empty
+(`xspct_db_metrics_api_key: ""` or `[]`) and `basic_auth_users` empty (`{}`); other
+empty-looking forms may log a warning but never act as a credential. If a header carries
+several `X-Api-Key` values, only the first is checked. The response is sent with
+`Cache-Control: no-store`. A shared cache that already stored `/metrics` responses
+is not invalidated by this header: keep caching of `/metrics` disabled during the
+rollout, and purge the cache after the last old instance has stopped serving
+before enabling it again. To rotate a key, list the old and the new key,
+update the scraper, then remove the old key.
+
+The `enabled` and `api_key` settings of `xspct_db_metrics_auth` were removed;
+they are ignored with a warning. Use TLS if the scrape crosses an untrusted
+network.
+
+Test a scrape with the key:
+
+```bash
+curl -s -H "X-Api-Key: <metrics key>" http://127.0.0.1:11350/metrics | head
+```
+
+Example Prometheus configuration for a local service using Basic authentication:
 
 ```yaml
 scrape_configs:

@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from xspct_db import auth
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -54,9 +56,10 @@ DEFAULTS: dict[str, Any] = {
         "slow_request_floor": 0.1,
     },
     "xspct_db_metrics_cache_ttl": 5,
+    # /metrics always requires authentication: a dedicated key (sent in the API
+    # key header) or an HTTP Basic user.  Without either, every scrape is rejected.
+    "xspct_db_metrics_api_key": [],
     "xspct_db_metrics_auth": {
-        "enabled": False,
-        "api_key": True,
         "basic_auth_users": {},
     },
     "xspct_db_tls": {
@@ -136,6 +139,33 @@ _DEEP_MERGE_KEYS = (
 )
 
 
+def _normalise_metrics_credentials(cfg: dict[str, Any]) -> None:
+    """Keep only usable /metrics credentials and warn about ignored entries.
+
+    Values are never logged, so a malformed secret does not end up in the log.
+    """
+    if not isinstance(cfg["xspct_db_metrics_auth"], dict):  # e.g. set through a top-level !!omap
+        cfg["xspct_db_metrics_auth"] = dict(DEFAULTS["xspct_db_metrics_auth"])
+
+    raw_keys = cfg["xspct_db_metrics_api_key"]
+    keys = auth.metrics_api_keys(cfg)
+    expected = len(raw_keys) if isinstance(raw_keys, list) else 0 if raw_keys in (None, "") else 1
+    if len(keys) != expected or (expected and not isinstance(raw_keys, (str, list))):
+        logger.warning(
+            "xspct_db_metrics_api_key: only non-empty strings are accepted (quote numeric keys); other entries are ignored"
+        )
+    cfg["xspct_db_metrics_api_key"] = keys
+
+    raw_users = cfg["xspct_db_metrics_auth"].get("basic_auth_users")
+    users = auth.metrics_basic_users(cfg)
+    if raw_users not in (None, {}) and (not isinstance(raw_users, dict) or len(users) != len(raw_users)):
+        logger.warning(
+            "xspct_db_metrics_auth.basic_auth_users: expected a mapping of non-empty string user names to "
+            "non-empty string passwords (quote numbers); other entries are ignored"
+        )
+    cfg["xspct_db_metrics_auth"]["basic_auth_users"] = users
+
+
 def load(config_path: str) -> dict[str, Any]:
     """Load configuration from *config_path* and merge it over the defaults.
 
@@ -161,6 +191,13 @@ def load(config_path: str) -> dict[str, Any]:
         logger.exception("YAML parse error in config: %s", exc)
         sys.exit(1)
 
+    # A missing or malformed auth block must not stop the service; /metrics then stays
+    # closed. Other blocks (e.g. xspct_db_tls) keep failing loudly on malformed values.
+    if isinstance(extra, dict) and not isinstance(extra.get("xspct_db_metrics_auth", {}), dict):
+        if extra["xspct_db_metrics_auth"] is not None:
+            logger.warning("xspct_db_metrics_auth must be a mapping; the setting is ignored")
+        del extra["xspct_db_metrics_auth"]
+
     for key in _DEEP_MERGE_KEYS:
         if key in extra:
             merged = dict(cfg[key])
@@ -172,5 +209,16 @@ def load(config_path: str) -> dict[str, Any]:
     # Normalise api key to a list for uniform iteration in auth checks.
     if isinstance(cfg["xspct_db_api_key"], str):
         cfg["xspct_db_api_key"] = [cfg["xspct_db_api_key"]]
+
+    _normalise_metrics_credentials(cfg)
+
+    for legacy in ("enabled", "api_key"):
+        if legacy in cfg["xspct_db_metrics_auth"]:
+            del cfg["xspct_db_metrics_auth"][legacy]
+            logger.warning(
+                "xspct_db_metrics_auth.%s is no longer supported and is ignored: /metrics always requires "
+                "xspct_db_metrics_api_key or xspct_db_metrics_auth.basic_auth_users",
+                legacy,
+            )
 
     return cfg

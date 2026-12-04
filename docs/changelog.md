@@ -7,6 +7,32 @@
 
 ## Unreleased
 
+### Added
+- `xspct_db_metrics_api_key`: dedicated key (string or list, for rotation) that
+  authenticates `/metrics` in the API key header. Keys, Basic user names and
+  passwords must be non-empty strings; invalid entries are ignored with a warning
+  and never act as a credential
+- The `/metrics` response carries `Cache-Control: no-store`, so a shared HTTP cache
+  cannot serve a scrape to a client without credentials. A cache that already
+  stored `/metrics` responses is not invalidated by the header: keep caching of
+  `/metrics` disabled during the rollout and purge the cache after the last old
+  instance has stopped
+
+### Changed
+- **Breaking:** `/metrics` always requires authentication, either a key from
+  `xspct_db_metrics_api_key` or an HTTP Basic user from
+  `xspct_db_metrics_auth.basic_auth_users`. Before, it was open unless
+  `xspct_db_metrics_auth.enabled` was set. If neither is configured, every
+  request is rejected with `401` and an error is logged at startup
+- **Breaking:** the query API keys (`xspct_db_api_key`) no longer authenticate
+  `/metrics`; the scraper needs the dedicated metrics key or Basic credentials.
+  Permissive mode (`xspct_db_api_key_verify_fail: false`) never applied to
+  `/metrics` and still does not
+
+### Removed
+- `xspct_db_metrics_auth.enabled` and `xspct_db_metrics_auth.api_key`. They are
+  ignored with a warning when still present in the configuration
+
 ## 0.9.0 — 2026-12-03
 
 ### Added

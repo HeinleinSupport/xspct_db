@@ -80,7 +80,7 @@ Entry point is `src/xspct_db/__main__.py` → `server.run()`.
 |--------|------|------|-------------|
 | GET | `/` | — | Health check |
 | GET | `/ping` | — | Returns `Pong` |
-| GET | `/metrics` | optional | Prometheus metrics |
+| GET | `/metrics` | required (metrics key or Basic) | Prometheus metrics |
 | GET | `/v1/query/{user}` | required | Single-user lookup |
 | POST | `/v1/query-json` | required | Batch user lookup |
 | POST | `/v1/rspamd-settings` | required | Rspamd settings blob |

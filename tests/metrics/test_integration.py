@@ -26,6 +26,8 @@ from xspct_db.server import create_app
 # Helpers
 # ---------------------------------------------------------------------------
 
+SCRAPE = {"X-Api-Key": "metrics-key"}
+
 
 def _base_cfg(**overrides) -> dict[str, Any]:
     cfg: dict[str, Any] = {
@@ -47,11 +49,8 @@ def _base_cfg(**overrides) -> dict[str, Any]:
         "xspct_db_stats_sample_interval": 10,
         "xspct_db_metrics_enabled": False,
         "xspct_db_metrics_cache_ttl": 5,
-        "xspct_db_metrics_auth": {
-            "enabled": False,
-            "api_key": True,
-            "basic_auth_users": {},
-        },
+        "xspct_db_metrics_api_key": ["metrics-key"],
+        "xspct_db_metrics_auth": {"basic_auth_users": {}},
         "xspct_db_tls": {"tls_enabled": False, "tls_cert": "", "tls_key": ""},
         "xspct_db_key_translation": {},
         "xspct_db_value_split": {},
@@ -111,7 +110,7 @@ async def test_metrics_disabled_no_import():
     count_backend_error(cfg, "ldap", "unused", "query")
     count_redis_error(cfg, "get")
     async with TestClient(TestServer(app)) as c:
-        resp = await c.get("/metrics")
+        resp = await c.get("/metrics", headers=SCRAPE)
         # Should still get a 405/404 from the original MetricsView-less setup_routes,
         # not a 200 from the prometheus handler.
         # The app has no /metrics route → aiohttp returns 404.
@@ -125,7 +124,7 @@ async def test_metrics_enabled_returns_200():
     app = create_app(cfg)
     async with TestClient(TestServer(app)) as c:
         await c.get("/ping")
-        resp = await c.get("/metrics")
+        resp = await c.get("/metrics", headers=SCRAPE)
         assert resp.status == 200
         samples = {
             sample.name: sample for family in text_string_to_metric_families(await resp.text()) for sample in family.samples
@@ -147,7 +146,7 @@ async def test_metrics_aggregates_multiple_requests():
     async with TestClient(TestServer(app)) as c:
         await c.get("/ping")
         await c.get("/ping")
-        resp = await c.get("/metrics")
+        resp = await c.get("/metrics", headers=SCRAPE)
         assert resp.status == 200
         body = await resp.text()
         assert "xspct_db_http_requests_total" in body
@@ -367,7 +366,7 @@ async def test_prefilter_scrape_tracks_reload_outcomes_and_expiry(monkeypatch, t
         clock.monotonic = lambda: 11.0
         samples = {
             sample.name: sample.value
-            for family in text_string_to_metric_families(await (await client.get("/metrics")).text())
+            for family in text_string_to_metric_families(await (await client.get("/metrics", headers=SCRAPE)).text())
             for sample in family.samples
         }
         assert samples[active] == 0
@@ -439,7 +438,7 @@ async def test_metrics_exposes_latency_spans():
         resp = await c.get("/v1/query/alice@mailexample.de", headers={"X-Api-Key": "test-key"})
         assert resp.status == 200
 
-        body = await (await c.get("/metrics")).text()
+        body = await (await c.get("/metrics", headers=SCRAPE)).text()
 
     assert "xspct_db_span_median_seconds" in body
     assert "xspct_db_span_p99_seconds" in body

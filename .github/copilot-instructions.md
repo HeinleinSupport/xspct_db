@@ -8,7 +8,7 @@ You are working on **xspct_db** — an async Python HTTP service (aiohttp) that 
 src/xspct_db/          # Main package
   __init__.py          # Package version (__version__)
   __main__.py          # Entry point → server.run()
-  auth.py              # verify_api_key() + verify_metrics_auth() (Basic or API key for /metrics)
+  auth.py              # verify_api_key() + verify_metrics_auth() (dedicated key or Basic for /metrics)
   cache.py             # Two-layer cache (L1 TTLCache + L2 Redis); response cache; circuit-breaker
   config.py            # YAML configuration loading; DEFAULTS; deep-merge for nested dicts
   prefilter.py         # Domain whitelist + regex pattern prefilter (applied before cache/backend)
@@ -28,7 +28,7 @@ src/xspct_db/          # Main package
     yaml_backend.py    # Static YAML file backend
   metrics/
     __init__.py        # setup_metrics() — gated by xspct_db_metrics_enabled
-    handlers.py        # metrics_handler(); TTL-cached scrape; optional auth
+    handlers.py        # metrics_handler(); TTL-cached scrape; mandatory auth
     loop_lag.py        # event_loop_lag_seconds gauge; warns at >100 ms lag
     middleware.py      # HTTP metrics middleware: requests_total, duration, in_flight
     registry.py        # Custom CollectorRegistry; _StatsCollector; metric factories
@@ -49,7 +49,7 @@ pyproject.toml         # Build metadata (hatchling)
 |--------|------|------|-------------|
 | GET | `/` | — | Health check |
 | GET | `/ping` | — | Returns `Pong` |
-| GET | `/metrics` | optional | Prometheus metrics — registered by `setup_metrics()`, not `setup_routes()` |
+| GET | `/metrics` | required (metrics key or Basic) | Prometheus metrics — registered by `setup_metrics()`, not `setup_routes()` |
 | GET | `/v1/query/{user}` | required | Single-user lookup; prefiltered; L1/L2 cache; 503/504 |
 | POST | `/v1/query-json` | required | Batch user lookup (max `xspct_db_query_json_max_users`); prefiltered; response cache; 503/504 |
 | POST | `/v1/rspamd-settings` | required | Rspamd settings blob; rules engine; prefiltered; response cache; 503/504 |
@@ -123,7 +123,8 @@ Legacy path prefixes (`/query/v1/{user}`, `/query-json/v1`, `/rspamd-settings/v1
 | `xspct_db_request_timeout_header_max` | `120` | Upper bound on header-provided timeout |
 | `xspct_db_metrics_enabled` | `False` | Enable full Prometheus integration |
 | `xspct_db_metrics_cache_ttl` | `5` | TTL (s) for `/metrics` scrape output |
-| `xspct_db_metrics_auth` | `{enabled: false, api_key: true, basic_auth_users: {}}` | `/metrics` auth |
+| `xspct_db_metrics_api_key` | `[]` | Dedicated key(s) for `/metrics` (API key header); `/metrics` always requires auth |
+| `xspct_db_metrics_auth` | `{basic_auth_users: {}}` | HTTP Basic users for `/metrics` |
 | `xspct_db_tls` | `{tls_enabled: false, tls_cert: "", tls_key: ""}` | TLS config |
 | `xspct_db_rspamd_alias_fields` | `["aliases"]` | Fields used to build `settings_data.aliases` reverse-map |
 | `xspct_db_reject_level_map` | `{"5": 13, "6": 15, "6.31": 17}` | SA score → Rspamd reject score |

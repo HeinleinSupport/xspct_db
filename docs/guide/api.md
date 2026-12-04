@@ -19,7 +19,8 @@ Returns `200 Pong`. Lightweight health check.
 
 ### `GET /metrics`
 
-Returns Prometheus-compatible text metrics. The endpoint is disabled by default.
+Returns Prometheus-compatible text metrics. The endpoint is disabled by default and,
+once enabled, always requires a dedicated metrics key or HTTP Basic credentials.
 See [Prometheus metrics](metrics.md) for activation, authentication and example queries.
 
 **Metrics exposed:**

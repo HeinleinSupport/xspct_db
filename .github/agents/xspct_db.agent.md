@@ -10,7 +10,7 @@ You are an expert developer for **xspct_db**, an async Python HTTP service built
 src/xspct_db/          # Main package
   __init__.py          # Package version (__version__)
   __main__.py          # Entry point → server.run()
-  auth.py              # verify_api_key() + verify_metrics_auth() (Basic or API key for /metrics)
+  auth.py              # verify_api_key() + verify_metrics_auth() (dedicated key or Basic for /metrics)
   cache.py             # Two-layer cache (L1 TTLCache + L2 Redis); response cache; circuit-breaker
   config.py            # YAML configuration loading; DEFAULTS; deep-merge for nested dicts
   prefilter.py         # Domain whitelist + regex pattern prefilter (applied before cache/backend)
@@ -30,7 +30,7 @@ src/xspct_db/          # Main package
     yaml_backend.py    # Static YAML file backend
   metrics/
     __init__.py        # setup_metrics() — gated by xspct_db_metrics_enabled
-    handlers.py        # metrics_handler(); TTL-cached scrape; optional auth
+    handlers.py        # metrics_handler(); TTL-cached scrape; mandatory auth
     loop_lag.py        # event_loop_lag_seconds gauge; warns at >100 ms lag
     middleware.py      # HTTP metrics middleware: requests_total, duration, in_flight
     registry.py        # Custom CollectorRegistry; _StatsCollector; metric factories

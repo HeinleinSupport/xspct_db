@@ -10,8 +10,11 @@ import json
 from typing import Any
 
 import pytest
+from aiohttp import BasicAuth
+from multidict import CIMultiDict
 
 from xspct_db import cache as xcache
+from xspct_db import config
 from xspct_db.server import create_app
 
 # ---------------------------------------------------------------------------
@@ -32,11 +35,81 @@ async def test_ping_endpoint(app_client):
     assert await resp.text() == "Pong"
 
 
-async def test_metrics_unauthenticated(base_cfg, aiohttp_client):
+async def test_metrics_key_does_not_open_the_query_api(base_cfg, aiohttp_client):
+    base_cfg["xspct_db_metrics_enabled"] = True
+    client = await aiohttp_client(create_app(base_cfg))
+    metrics_key = {"X-Api-Key": "metrics-key"}
+    assert (await client.get("/metrics", headers=metrics_key)).status == 200
+    assert (await client.get("/v1/query/alice@mailexample.de", headers=metrics_key)).status == 401
+    resp = await client.post("/v1/query-json", json={"users": ["alice@mailexample.de"]}, headers=metrics_key)
+    assert resp.status == 401
+
+
+async def test_unencodable_metrics_key_does_not_turn_scrapes_into_errors(tmp_path, base_cfg, aiohttp_client):
+    """A lone-surrogate key from YAML is dropped; the valid key keeps working."""
+    path = tmp_path / "xspct-db.yml"
+    path.write_text('xspct_db_metrics_enabled: true\nxspct_db_metrics_api_key: ["\\ud800", "good-key"]\n')
+    loaded = config.load(str(path))
+    cfg = {**base_cfg, **{k: loaded[k] for k in ("xspct_db_metrics_enabled", "xspct_db_metrics_api_key")}}
+    client = await aiohttp_client(create_app(cfg))
+    assert (await client.get("/metrics", headers={"X-Api-Key": "good-key"})).status == 200
+    assert (await client.get("/metrics", headers={"X-Api-Key": "other"})).status == 401
+
+
+async def test_metrics_key_header_follows_configuration_and_ignores_case(base_cfg, aiohttp_client):
+    base_cfg["xspct_db_metrics_enabled"] = True
+    base_cfg["xspct_db_api_header"] = "X-Custom-Key"
+    client = await aiohttp_client(create_app(base_cfg))
+    assert (await client.get("/metrics", headers={"x-custom-key": "metrics-key"})).status == 200
+    assert (await client.get("/metrics", headers={"X-Api-Key": "metrics-key"})).status == 401
+
+
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        ([("X-Api-Key", "wrong"), ("X-Api-Key", "metrics-key")], 401),
+        ([("X-Api-Key", "metrics-key"), ("X-Api-Key", "wrong")], 200),
+    ],
+)
+async def test_metrics_duplicate_key_headers_use_the_first_value(base_cfg, aiohttp_client, headers, status):
+    base_cfg["xspct_db_metrics_enabled"] = True
+    client = await aiohttp_client(create_app(base_cfg))
+    assert (await client.get("/metrics", headers=CIMultiDict(headers))).status == status
+
+
+async def test_malformed_metrics_credentials_from_yaml_keep_the_endpoint_closed(tmp_path, base_cfg, aiohttp_client):
+    """YAML that could be coerced into credentials must not open /metrics."""
+    path = tmp_path / "xspct-db.yml"
+    path.write_text(
+        "xspct_db_metrics_enabled: true\n"
+        "xspct_db_metrics_api_key: 12345\n"
+        "xspct_db_metrics_auth:\n"
+        "  basic_auth_users:\n"
+        "    monitor: ~\n"
+        "    7: secret\n"
+    )
+    loaded = config.load(str(path))
+    cfg = {**base_cfg}
+    for key in ("xspct_db_metrics_enabled", "xspct_db_metrics_api_key", "xspct_db_metrics_auth"):
+        cfg[key] = loaded[key]
+    client = await aiohttp_client(create_app(cfg))
+
+    assert (await client.get("/metrics")).status == 401
+    assert (await client.get("/metrics", headers={"X-Api-Key": "12345"})).status == 401
+    assert (await client.get("/metrics", auth=BasicAuth("monitor", "None"))).status == 401
+    assert (await client.get("/metrics", auth=BasicAuth("7", "secret"))).status == 401
+
+
+async def test_metrics_requires_authentication(base_cfg, aiohttp_client):
     base_cfg["xspct_db_metrics_enabled"] = True
     app = create_app(base_cfg)
     client = await aiohttp_client(app)
-    resp = await client.get("/metrics")
+
+    assert (await client.get("/metrics")).status == 401
+    # The key for the query endpoints is not accepted on /metrics.
+    assert (await client.get("/metrics", headers={"X-Api-Key": "test-key"})).status == 401
+
+    resp = await client.get("/metrics", headers={"X-Api-Key": "metrics-key"})
     assert resp.status == 200
     text = await resp.text()
     assert "xspct_db_requests_total" in text
@@ -287,7 +360,7 @@ async def test_prometheus_includes_queue_metrics(base_cfg, aiohttp_client):
     client = await aiohttp_client(app)
 
     xstats.reset()
-    resp = await client.get("/metrics")
+    resp = await client.get("/metrics", headers={"X-Api-Key": "metrics-key"})
     body = await resp.text()
     for metric in (
         "xspct_db_foreground_overloaded_total",

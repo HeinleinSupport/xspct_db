@@ -14,12 +14,17 @@ returns immediately. The Prometheus client remains an optional dependency.
 
 from __future__ import annotations
 
+import logging
 import platform
 import time
 from functools import partial
 from typing import Any
 
 from aiohttp import web
+
+from xspct_db.auth import metrics_credentials_configured
+
+logger = logging.getLogger(__name__)
 
 
 def setup_metrics(app: web.Application, registry: Any = None) -> None:
@@ -46,13 +51,17 @@ def setup_metrics(app: web.Application, registry: Any = None) -> None:
     try:
         from prometheus_client import REGISTRY as _DEFAULT_REG  # noqa: F401
     except ImportError:
-        import logging
-
         latency.set_observer(None)
-        logging.getLogger(__name__).error(
+        logger.error(
             "prometheus-client is not installed — metrics endpoint disabled. Install with: pip install 'xspct-db[metrics]'"
         )
         return
+
+    if not metrics_credentials_configured(cfg):
+        logger.error(
+            "xspct_db_metrics_enabled is set but neither xspct_db_metrics_api_key nor "
+            "xspct_db_metrics_auth.basic_auth_users is configured; /metrics will reject every request"
+        )
 
     from .handlers import metrics_handler
     from .loop_lag import start_loop_lag_task, stop_loop_lag_task

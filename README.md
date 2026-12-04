@@ -89,7 +89,7 @@ and [chained queries with `use_result`](docs/guide/configuration.md#use_result--
 |--------|------|------|-------------|
 | GET | `/` | — | Health / liveness check |
 | GET | `/ping` | — | Ping → Pong |
-| GET | `/metrics` | optional | Prometheus metrics |
+| GET | `/metrics` | required (metrics key or Basic) | Prometheus metrics |
 | GET | `/v1/query/{user}` | API key | Single user lookup |
 | POST | `/v1/query-json` | API key | Batch user lookup |
 | POST | `/v1/rspamd-settings` | API key | Rspamd settings blob |

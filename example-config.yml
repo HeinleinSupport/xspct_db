@@ -54,11 +54,13 @@ xspct_db_tls:
 # ---------------------------------------------------------------------------
 # Metrics (/metrics endpoint)
 # ---------------------------------------------------------------------------
+# /metrics always requires authentication. Use a key that is only valid here
+# (sent in the xspct_db_api_header header), HTTP Basic users, or both.
+# Use a secret that differs from xspct_db_api_key; the service does not check that.
+xspct_db_metrics_api_key: ""   # string or list of keys; empty = no key
 xspct_db_metrics_auth:
-  enabled: false            # require authentication on /metrics
-  api_key: true             # accept the API key as bearer token
-  basic_auth_users:         # optional HTTP Basic Auth users (plain-text passwords)
-    monitor: secret
+  basic_auth_users: {}      # optional HTTP Basic users (plain-text passwords), e.g.
+  #  monitor: "<password>"
 
 # ---------------------------------------------------------------------------
 # Statistics (periodic log lines)

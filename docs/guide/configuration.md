@@ -47,13 +47,20 @@ xspct_db_tls:
 
 See [Prometheus metrics](metrics.md) for activation, scrape settings and the metric reference.
 
+`/metrics` always requires authentication: a key from `xspct_db_metrics_api_key`
+in the API key header, or an HTTP Basic user. Without either, every request is
+rejected. The keys of the query endpoints are not accepted.
+
 ```yaml
+xspct_db_metrics_api_key: "<metrics-only secret>"   # string or list (rotation)
 xspct_db_metrics_auth:
-  enabled: false        # require auth on /metrics
-  api_key: true         # accept the configured API key header
   basic_auth_users:     # map of user: password (plain-text)
-    monitor: secret
+    monitor: "<password>"
 ```
+
+Keys, user names and passwords must be non-empty strings; quote numeric values.
+Invalid entries are ignored with a warning and never act as a credential. To
+configure nothing, leave the key empty (`""` or `[]`) and `basic_auth_users` as `{}`.
 
 ## Statistics
 
