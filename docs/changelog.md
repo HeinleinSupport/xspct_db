@@ -7,6 +7,11 @@
 
 ## Unreleased
 
+### Changed
+- The package declares support for Python 3.13 and 3.14 and needs `redis>=5.0.1` for the `redis`
+  extra. The `dev` extra pins `ruff` and `pyrefly` exactly and needs `pytest-asyncio>=0.23.5`; the
+  test coverage must stay at 80 % or above
+
 ### Fixed
 - `xspct_db_types_enabled` is derived from the `db_type` of the configured queries. Before, a
   configuration without this undocumented key never created the LDAP and MySQL connection pools and

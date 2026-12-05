@@ -27,6 +27,8 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Communications :: Email :: Filters",
   "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
 ]
@@ -47,7 +49,7 @@ mysql = [
   "aiomysql>=0.2",
 ]
 redis = [
-  "redis>=5.0",
+  "redis>=5.0.1",
 ]
 msgpack = [
   "msgpack>=1.2.3",
@@ -61,20 +63,22 @@ metrics = [
 all = [
   "bonsai>=1.5",
   "aiomysql>=0.2",
-  "redis>=5.0",
+  "redis>=5.0.1",
   "msgpack>=1.2.3",
   "uvloop>=0.19",
   "prometheus-client>=0.19",
 ]
 dev = [
   "pytest>=8.0",
-  "pytest-asyncio>=0.23",
+  "pytest-asyncio>=0.23.5",
   "pytest-aiohttp>=1.0",
   "pytest-cov>=5.0",
   "aioresponses>=0.7",
   "fakeredis>=2.23",
-  "ruff>=0.4",
-  "pyrefly>=1.3",
+  # Pinned exactly: both add checks between releases, which would otherwise
+  # fail CI (and differ from local runs) without any code change.
+  "ruff==0.16.4",
+  "pyrefly==1.3.2",
   "reuse>=4.0",
   "cyclonedx-bom>=5.0",
 ]
@@ -113,6 +117,8 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
+# Branch coverage was 81 % when this floor was set; raise it as tests grow.
+fail_under = 80
 
 [tool.ruff]
 line-length = 128
