@@ -661,15 +661,13 @@ def compile_wildcard_rules(cfg: dict[str, Any]) -> list[WildcardRule]:
 
     Two modes per query:
 
-    **Match mode** (only ``wildcard_key_pattern`` set):
-        The regex is applied with :meth:`re.Pattern.search`.  The first capture
-        group is used when one is present, the full match otherwise.  No match
-        yields no key.
-
-    **Substitution mode** (both ``wildcard_key_pattern`` and
-    ``wildcard_key_replacement`` set):
-        :meth:`re.Pattern.sub` transforms the whole address into the wildcard
-        key.  A result equal to the input yields no key.
+    - **Match mode** (only ``wildcard_key_pattern`` set): the regex is applied
+      with :meth:`re.Pattern.search`.  The first capture group is used when one
+      is present, the full match otherwise.  No match yields no key.
+    - **Substitution mode** (both ``wildcard_key_pattern`` and
+      ``wildcard_key_replacement`` set): :meth:`re.Pattern.sub` transforms the
+      whole address into the wildcard key.  A result equal to the input yields
+      no key.
 
     When a wildcard query configures neither option, the built-in defaults
     :data:`_DEFAULT_WILDCARD_PATTERN` / :data:`_DEFAULT_WILDCARD_REPLACEMENT`

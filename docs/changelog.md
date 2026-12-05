@@ -18,6 +18,8 @@
   queried address, with or without `xspct_db_lowercase_keys`. Before, such a user was found by the
   database but silently dropped from the answer. An exact match wins; several rows that differ in
   case only without an exact match fail the query with `500`
+- The documentation builds without warnings: wildcard rule docstring, heading anchors and
+  autosummary configuration
 
 ## 0.10.0 — 2026-12-05
 

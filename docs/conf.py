@@ -50,7 +50,8 @@ autodoc_default_options = {
 }
 autodoc_typehints = "description"
 autodoc_typehints_description_target = "documented"
-autosummary_generate = True
+# The sources are Markdown only, so autosummary stub generation (reStructuredText) is not used.
+autosummary_generate = False
 
 # ---------------------------------------------------------------------------
 # Napoleon (Google/NumPy-style docstrings)
@@ -85,6 +86,7 @@ html_theme_options = {
 # ---------------------------------------------------------------------------
 
 myst_enable_extensions = ["colon_fence", "deflist"]
+myst_heading_anchors = 3
 source_suffix = {
     ".md": "markdown",
 }
