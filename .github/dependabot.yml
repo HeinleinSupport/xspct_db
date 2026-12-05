@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: EUPL-1.2
+# SPDX-FileCopyrightText: 2026 Carsten Rosenberg <c.rosenberg@heinlein-support.de>
+
+# Keeps the SHA-pinned GitHub Actions and the Python dependency bounds current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    # Only security updates and bumps of the exact pins (ruff, pyrefly);
+    # raising ">=" lower bounds would defeat the lowest-versions CI job.
+    versioning-strategy: increase-if-necessary
