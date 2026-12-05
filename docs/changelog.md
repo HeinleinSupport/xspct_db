@@ -24,6 +24,8 @@
   deprecates: its response cache and the event-loop-lag task do not live in the application mapping
   any more, and the lag task runs as a `cleanup_ctx` hook
 - Redis writes use `SET` with an expiry instead of the deprecated `SETEX`; keys and expiry are unchanged
+- The `xspct-db-test-client` script is removed: it pointed to `xspct_db.test_client`, a module that
+  does not exist, so the installed script failed on start
 
 ## 0.10.0 — 2026-12-05
 
