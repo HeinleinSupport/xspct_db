@@ -2348,7 +2348,7 @@
       "version": "3.3.2"
     },
     {
-      "bom-ref": "pyrefly==1.3.2",
+      "bom-ref": "pyrefly==1.5.1",
       "description": "A fast type checker and language server for Python with powerful IDE features",
       "externalReferences": [
         {
@@ -2371,9 +2371,9 @@
         }
       ],
       "name": "pyrefly",
-      "purl": "pkg:pypi/pyrefly@1.3.2",
+      "purl": "pkg:pypi/pyrefly@1.5.1",
       "type": "library",
-      "version": "1.3.2"
+      "version": "1.5.1"
     },
     {
       "bom-ref": "pytest==9.1.1",
@@ -2997,7 +2997,7 @@
       "version": "2026.6.3"
     },
     {
-      "bom-ref": "ruff==0.16.4",
+      "bom-ref": "ruff==0.17.6",
       "description": "An extremely fast Python linter and code formatter, written in Rust.",
       "externalReferences": [
         {
@@ -3030,9 +3030,9 @@
         }
       ],
       "name": "ruff",
-      "purl": "pkg:pypi/ruff@0.16.4",
+      "purl": "pkg:pypi/ruff@0.17.6",
       "type": "library",
-      "version": "0.16.4"
+      "version": "0.17.6"
     },
     {
       "bom-ref": "six==1.17.0",
@@ -3996,7 +3996,7 @@
       "dependsOn": [
         "coverage==7.15.4",
         "pytest==9.1.1",
-        "ruff==0.16.4"
+        "ruff==0.17.6"
       ],
       "ref": "idna==3.19"
     },
@@ -4047,7 +4047,7 @@
         "Sphinx==9.1.0",
         "boolean.py==5.0",
         "pytest==9.1.1",
-        "ruff==0.16.4"
+        "ruff==0.17.6"
       ],
       "ref": "license-expression==30.4.4"
     },
@@ -4173,7 +4173,7 @@
       "ref": "pyparsing==3.3.2"
     },
     {
-      "ref": "pyrefly==1.3.2"
+      "ref": "pyrefly==1.5.1"
     },
     {
       "dependsOn": [
@@ -4303,14 +4303,14 @@
         "multidict==7.2.1",
         "myst-parser==5.1.0",
         "prometheus_client==0.26.0",
-        "pyrefly==1.3.2",
+        "pyrefly==1.5.1",
         "pytest-aiohttp==1.1.1",
         "pytest-asyncio==1.4.0",
         "pytest-cov==7.1.0",
         "pytest==9.1.1",
         "redis==8.1.0",
         "reuse==6.2.0",
-        "ruff==0.16.4",
+        "ruff==0.17.6",
         "sphinx-autodoc-typehints==3.13.4",
         "uvloop==0.22.1"
       ],
@@ -4320,7 +4320,7 @@
       "ref": "rpds-py==2026.6.3"
     },
     {
-      "ref": "ruff==0.16.4"
+      "ref": "ruff==0.17.6"
     },
     {
       "ref": "six==1.17.0"
@@ -4352,7 +4352,7 @@
       "dependsOn": [
         "Sphinx==9.1.0",
         "pytest==9.1.1",
-        "ruff==0.16.4"
+        "ruff==0.17.6"
       ],
       "ref": "sphinxcontrib-applehelp==2.0.0"
     },
@@ -4360,7 +4360,7 @@
       "dependsOn": [
         "Sphinx==9.1.0",
         "pytest==9.1.1",
-        "ruff==0.16.4"
+        "ruff==0.17.6"
       ],
       "ref": "sphinxcontrib-devhelp==2.0.0"
     },
@@ -4368,7 +4368,7 @@
       "dependsOn": [
         "Sphinx==9.1.0",
         "pytest==9.1.1",
-        "ruff==0.16.4"
+        "ruff==0.17.6"
       ],
       "ref": "sphinxcontrib-htmlhelp==2.1.0"
     },
@@ -4383,7 +4383,7 @@
         "Sphinx==9.1.0",
         "defusedxml==0.7.1",
         "pytest==9.1.1",
-        "ruff==0.16.4"
+        "ruff==0.17.6"
       ],
       "ref": "sphinxcontrib-qthelp==2.0.0"
     },
@@ -4391,7 +4391,7 @@
       "dependsOn": [
         "Sphinx==9.1.0",
         "pytest==9.1.1",
-        "ruff==0.16.4"
+        "ruff==0.17.6"
       ],
       "ref": "sphinxcontrib-serializinghtml==2.0.0"
     },
@@ -4463,7 +4463,7 @@
       "type": "application",
       "version": "0.10.2"
     },
-    "timestamp": "2026-12-05T15:02:07.067510+00:00",
+    "timestamp": "2026-12-05T15:35:45.267479+00:00",
     "tools": {
       "components": [
         {
@@ -4567,7 +4567,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:14ca84b0-be77-4e2d-bb2c-6698fd6754d0",
+  "serialNumber": "urn:uuid:d3d47422-41d0-4d09-8e5c-74e3d6c85c13",
   "version": 1,
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
