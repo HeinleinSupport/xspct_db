@@ -14,7 +14,7 @@ from urllib.parse import unquote
 
 from aiohttp import web
 from aiohttp_pydantic import PydanticView
-from aiohttp_pydantic.oas.typing import r200, r401, r500, r504
+from aiohttp_pydantic.oas.typing import r200, r400, r401, r500, r503, r504
 from pydantic import ValidationError
 
 from xspct_db import cache, latency, prefilter, rewrite, stats
@@ -26,15 +26,82 @@ from xspct_db.schemas import (
     RspamdSettingsRequest,
     RspamdSettingsResponse,
 )
-from xspct_db.utils import add_rspamd_id, generate_session_id, timer
+from xspct_db.utils import add_rspamd_id, ascii_lower, generate_session_id, timer
 
 logger = logging.getLogger(__name__)
+
+
+def _fold(value: Any) -> str:
+    return ascii_lower(str(value))
+
+
+def _lookup_address(address: str, cfg: dict[str, Any]) -> str:
+    return ascii_lower(address) if cfg.get("xspct_db_lowercase_keys", False) else address
+
+
+def _lookup_modes(cfg: dict[str, Any]) -> tuple[bool, bool]:
+    return bool(cfg.get("xspct_db_lowercase_keys", False)), bool(cfg.get("xspct_db_subaddress_fallback", False))
+
+
+def _subaddress_base(address: str) -> str | None:
+    local, at, domain = address.partition("@")
+    base, plus, _tag = local.partition("+")
+    return base + at + domain if base and plus and at and domain else None
+
+
+def _exported_owners(address: str, users: dict[str, Any], aliases: dict[str, str]) -> set[str]:
+    """Return the possible owners under Lua's exact, caseless, then domain lookup order."""
+    lower = ascii_lower(address)
+    keys = tuple(dict.fromkeys(k for k in (address, lower, _subaddress_base(lower)) if k))
+    for key in keys:
+        if key in users:
+            return {key}
+        if aliases.get(key) in users:
+            return {aliases[key]}
+    for key in keys:
+        folded = ascii_lower(key)
+        matches = {pkey for pkey in users if ascii_lower(pkey) == folded}
+        if matches:
+            return matches
+        matches = {pkey for alias, pkey in aliases.items() if ascii_lower(alias) == folded and pkey in users}
+        if matches:
+            return matches
+    for key in keys:
+        _, at, domain = key.partition("@")
+        if at and domain and aliases.get("@" + domain) in users:
+            return {aliases["@" + domain]}
+    return set()
+
+
+def _identities_ambiguous(
+    users: dict[str, Any],
+    settings_data: dict[str, Any],
+    user_to_pkey: dict[str, Any],
+    addresses: list[str],
+    *,
+    lowercase: bool = True,
+) -> bool:
+    """Check that Lua resolves each address matched by the service to the same user."""
+    export_key = _fold if lowercase else str
+    if lowercase and len({_fold(key) for key in users}) != len(users):
+        return True
+    exported_users = settings_data.get("users", {})
+    exported_aliases = settings_data.get("aliases", {})
+    for address in addresses:
+        mapped = user_to_pkey.get(address)
+        if mapped is None or export_key(mapped) not in exported_users:
+            continue
+        owners = _exported_owners(address, exported_users, exported_aliases)
+        if owners and owners != {export_key(mapped)}:
+            return True
+    return False
 
 
 def _build_settings_data(
     userdata: dict[str, Any],
     cfg: dict[str, Any],
     user_to_pkey: dict[str, Any] | None = None,
+    errors: list[str] | None = None,
 ) -> dict[str, Any]:
     """Build the structured ``settings_data`` block.
 
@@ -44,24 +111,53 @@ def _build_settings_data(
     primary-key mappings that may not be present in the alias fields themselves,
     e.g. wildcard-matched or directly-queried alias addresses).
     Returns ``{}`` when no users were found.
+
+    The keys keep their case.  With ``xspct_db_lowercase_keys`` they are lowercase (ASCII letters),
+    as the consumer asks with lowercase addresses.  Two keys that differ in case only would then silently
+    become one: the entry that sorts first is kept and the collision is appended to *errors*, so the
+    answer is reported as incomplete instead of exposing an arbitrary one of them.
     """
-    users = userdata.get("users", {})
-    if not users:
+    if not userdata.get("users"):
         return {}
+    errors = errors if errors is not None else []
+    fold = _fold if cfg.get("xspct_db_lowercase_keys", False) else str
     alias_fields: list[str] = cfg.get("xspct_db_rspamd_alias_fields", ["aliases"])
+    # Several queries may deliver the same alias; the cached entries stay as they are.
+    users: dict[str, Any] = {}
+    for pkey in sorted(userdata["users"], key=str):
+        key = fold(pkey)
+        if key in users:
+            logger.warning("rspamd settings: users %r and %r differ in case only; the first is kept", key, pkey)
+            errors.append("settings_data user keys collide when lowercased")
+            continue
+        entry = dict(userdata["users"][pkey])
+        for field in alias_fields:
+            values = entry.get(field)
+            if isinstance(values, list):
+                entry[field] = list(dict.fromkeys(values))
+        users[key] = entry
+
     aliases: dict[str, str] = {}
+    collided = False
+
+    def _alias(key: str, target: str) -> None:
+        nonlocal collided
+        if aliases.setdefault(key, target) != target and not collided:
+            collided = True
+            errors.append("settings_data aliases are ambiguous: two users share an alias")
+
     for pkey, udata in users.items():
         for field in alias_fields:
             for val in udata.get(field, []):
-                if val != pkey:
-                    aliases[val] = str(pkey)
+                if fold(val) != pkey:
+                    _alias(fold(val), pkey)
     # Also add query-address → primary-key mappings so the consumer can resolve
     # any queried address (e.g. an alias address or wildcard-matched address) back
     # to the primary-key entry in settings_data.users.
     if user_to_pkey:
         for query_addr, pkey in user_to_pkey.items():
-            if pkey in users and str(query_addr) != str(pkey):
-                aliases.setdefault(str(query_addr), str(pkey))
+            if fold(pkey) in users and fold(query_addr) != fold(pkey):
+                _alias(fold(query_addr), fold(pkey))
     return {"users": users, "aliases": aliases}
 
 
@@ -506,19 +602,25 @@ def _rspamd_cache_key(rspamd_req: Any, cfg: dict[str, Any]) -> tuple:
     """Build a cache key tuple for a Rspamd-settings request.
 
     Fields included in the key are configured via
-    ``xspct_db_response_cache.rspamd_key_fields``.
+    ``xspct_db_response_cache.rspamd_key_fields``.  ``from``, ``from-mime``, ``user`` and
+    ``rcpts`` are always part of it: they decide which users are looked up, so a list that
+    omits one of them (or was written before ``from-mime`` and ``user`` existed) must not
+    make requests that differ in it share an entry.
     """
     field_map = {
         "from": rspamd_req.from_addr,
+        "from-mime": rspamd_req.from_mime or "",
+        "user": rspamd_req.user,
         "rcpts": frozenset(rspamd_req.rcpts),
         "mta-name": rspamd_req.mta_name,
         "settings-name": rspamd_req.settings_name,
         "settings-id": rspamd_req.settings_id,
     }
     key_fields: list[str] = cfg["xspct_db_response_cache"].get(
-        "rspamd_key_fields", ["from", "rcpts", "mta-name", "settings-name", "settings-id"]
+        "rspamd_key_fields", ["from", "from-mime", "user", "rcpts", "mta-name", "settings-name", "settings-id"]
     )
-    values = tuple(field_map.get(f) for f in key_fields)
+    key_fields = key_fields + [f for f in ("from", "from-mime", "user", "rcpts") if f not in key_fields]
+    values = tuple(field_map.get(f) for f in key_fields) + _lookup_modes(cfg)
     return ("rspamd-settings",) + values
 
 
@@ -669,6 +771,8 @@ async def _probe_cached_addresses(
     # address in one further batch.
     keys_for: dict[int, list[str]] = {}
     for i in missed:
+        if cfg.get("xspct_db_subaddress_fallback", False) and _subaddress_base(addresses[i]):
+            continue
         keys = _compute_wildcard_keys(addresses[i], rules)
         if keys:
             keys_for[i] = keys
@@ -690,6 +794,51 @@ async def _probe_cached_addresses(
                 break
 
     return results
+
+
+async def _resolve_subaddresses(
+    s: str,
+    addresses: list[str],
+    userdata: dict[str, Any],
+    user_to_pkey: dict[str, Any],
+    app: web.Application,
+) -> str | bool:
+    """Resolve direct misses via one batched, non-wildcard lookup of their base addresses."""
+    cfg = app["config"]
+    if not cfg.get("xspct_db_subaddress_fallback", False):
+        return False
+    bases = {
+        address: base
+        for address in addresses
+        if address not in user_to_pkey and (base := _subaddress_base(address)) is not None
+    }
+    if not bases:
+        return False
+
+    from xspct_db.backends import run_queries
+
+    eligible = prefilter.filter_addresses(s, list(dict.fromkeys(bases.values())), app)
+    base_data: dict[str, Any] = {"users": {}}
+    base_to_pkey: dict[str, Any] = {}
+    backend_users = []
+    for base, (obj, _, pkey) in zip(eligible, await _probe_cache_keys(s, eligible, cfg)):
+        if isinstance(obj, dict):
+            key = pkey if pkey is not None else base
+            base_data["users"][key] = obj
+            base_to_pkey[base] = key
+        elif obj is not False:
+            local, _, domain = base.partition("@")
+            backend_users.append({"username": base, "address": base, "userpart": local, "domain": domain})
+    if backend_users:
+        base_data, base_to_pkey, error = await run_queries(s, "", False, backend_users, base_data, base_to_pkey, cfg)
+        if isinstance(error, str):
+            return error
+    for address, base in bases.items():
+        pkey = base_to_pkey.get(base)
+        if pkey is not None and pkey in base_data["users"]:
+            userdata["users"].setdefault(pkey, base_data["users"][pkey])
+            user_to_pkey[address] = pkey
+    return False
 
 
 class QueryView(PydanticView):
@@ -743,13 +892,13 @@ class QueryView(PydanticView):
             return _log_response(s, web.Response(status=401, text="401 Unauthorized"))
 
         fmt = _detect_response_format(self.request)
-        user = unquote(user)
+        user = _lookup_address(unquote(user), cfg)
 
         # Apply address rewrite rules before prefilter and cache lookup.
         # query_user is the canonical address used for cache + backend;
         # user (original) is preserved as the response key.
         rewrite_rules = self.request.app.get("rewrite_rules", [])
-        query_user = rewrite.apply_rewrite_rules(user, rewrite_rules)
+        query_user = _lookup_address(rewrite.apply_rewrite_rules(user, rewrite_rules), cfg)
 
         with latency.span("prefilter"):
             passed = prefilter.filter_user(s, query_user, self.request.app)
@@ -806,11 +955,12 @@ class QueryView(PydanticView):
         wildcard_rules = _wildcard_rules(self.request.app)
         domain_keys = _compute_wildcard_keys(query_user, wildcard_rules) if wildcard_rules else []
         wildcard_enabled = bool(domain_keys)
+        subaddress = cfg.get("xspct_db_subaddress_fallback", False) and _subaddress_base(query_user)
         logger.debug("%s - wildcard_enabled=%s domain_keys=%s", s, wildcard_enabled, domain_keys)
 
         # Negative cache hit: return empty unless wildcard fallback is possible.
         if isinstance(cache_object, bool) and not cache_object:
-            if not wildcard_enabled:
+            if not wildcard_enabled and not subaddress:
                 stats.stats["requests_unknown"] += 1
                 _body, _ctype = _serialize_body(userdata, fmt)
                 return _log_response(
@@ -836,7 +986,7 @@ class QueryView(PydanticView):
         # Only short-circuit to the wildcard cache when a negative cache hit has
         # already proven the full address absent. Otherwise a cached wildcard
         # entry could mask a real backend record for the specific address.
-        if skip_user_backend and wildcard_enabled and (use_local or use_redis):
+        if skip_user_backend and wildcard_enabled and not subaddress and (use_local or use_redis):
             all_negative = True
             for dom_cache_object, _, _dc in await _probe_cache_keys(s, domain_keys, cfg):
                 if isinstance(dom_cache_object, dict):
@@ -926,8 +1076,19 @@ class QueryView(PydanticView):
                     if user != query_user:
                         _u2p[user] = _u2p[query_user]
                         _ud["users"][user] = _ud["users"][_u2p[query_user]]
+                    if cfg.get("xspct_db_lowercase_keys", False):
+                        return {"users": {user: _ud["users"][_u2p[query_user]]}}, _u2p, _err, False
                     return _ud, _u2p, _err, False
                 logger.debug("%s - user backend returned no match for query_user=%r", s, query_user)
+                if cfg.get("xspct_db_lowercase_keys", False):
+                    _ud = {"users": {}}
+
+            if subaddress:
+                _err = await _resolve_subaddresses(s, [query_user], _ud, _u2p, self.request.app)
+                if isinstance(_err, str):
+                    return _ud, _u2p, _err, False
+                if query_user in _u2p:
+                    return {"users": {user: _ud["users"][_u2p[query_user]]}}, {user: _u2p[query_user]}, False, False
 
             if not wildcard_enabled:
                 logger.debug("%s - wildcard disabled; returning user-backend result", s)
@@ -1074,7 +1235,8 @@ class QueryJsonView(PydanticView):
         # Apply rewrite rules then prefilter on the canonical (rewritten) addresses.
         # rewrite_map: original -> canonical; originals are the response keys.
         rewrite_rules = self.request.app.get("rewrite_rules", [])
-        rewrite_map: dict[str, str] = {u: rewrite.apply_rewrite_rules(u, rewrite_rules) for u in query_req.users}
+        input_users = (_lookup_address(u, cfg) for u in query_req.users)
+        rewrite_map = {u: _lookup_address(rewrite.apply_rewrite_rules(u, rewrite_rules), cfg) for u in input_users}
         # Deduplicated canonical addresses passed through prefilter.
         canonical_users = list(dict.fromkeys(rewrite_map.values()))
         with latency.span("prefilter"):
@@ -1097,7 +1259,7 @@ class QueryJsonView(PydanticView):
         fmt = _detect_response_format(self.request)
 
         # --- Response cache lookup ---
-        response_cache_key = ("query-json", tuple(sorted(filtered_users)), fmt)
+        response_cache_key = ("query-json", tuple(sorted(filtered_users)), fmt, *_lookup_modes(cfg))
         cached = cache.get_response(response_cache_key, cfg, s)
         if cached is not None:
             stats.stats["response_cache_hits"] += 1
@@ -1157,6 +1319,10 @@ class QueryJsonView(PydanticView):
                     return b"", "application/json", query_error
                 await cache.set_cache(s, userdata, user_to_pkey, cfg)
 
+            query_error = await _resolve_subaddresses(s, query_users, userdata, user_to_pkey, self.request.app)
+            if isinstance(query_error, str):
+                return b"", "application/json", query_error
+
             # Re-key results under original (pre-rewrite) query addresses for the
             # response.  Handles both rewritten addresses (orig != canon) and
             # non-rewritten addresses whose backend primary key differs from the
@@ -1173,7 +1339,7 @@ class QueryJsonView(PydanticView):
 
             # Wildcard domain fallback for users not found by any direct query.
             if wildcard_rules:
-                missing = [u for u in filtered_users if u not in user_to_pkey]
+                missing = [u for u in filtered_users if u not in user_to_pkey and rewrite_map[u] not in user_to_pkey]
                 if missing:
                     logger.debug("%s - query-json wildcard fallback: missing=%s", s, missing)
                     # Map each missing original address to the wildcard key
@@ -1276,8 +1442,20 @@ class QueryJsonView(PydanticView):
         )
 
 
+# The responses of POST /v1/rspamd-settings, as shown in the OpenAPI description.  The errors are plain text,
+# so 400, 503 and 504 carry no JSON schema.  aiohttp_pydantic builds r200 and friends dynamically, so the
+# type checker cannot subscript them.
+_RspamdSettingsReply = (
+    r200[RspamdSettingsResponse]  # type: ignore[unsupported-operation]
+    | r400
+    | r401[ErrorResponse]  # type: ignore[unsupported-operation]
+    | r503
+    | r504
+)
+
+
 class RspamdSettingsView(PydanticView):
-    async def post(self) -> r200[RspamdSettingsResponse] | r401[ErrorResponse]:
+    async def post(self) -> _RspamdSettingsReply:
         """
         Rspamd settings endpoint.
 
@@ -1341,6 +1519,8 @@ class RspamdSettingsView(PydanticView):
                 rspamd_req = RspamdSettingsRequest(
                     uid=parsed_body.get("uid", ""),
                     from_addr=parsed_body.get("from", ""),
+                    from_mime=parsed_body.get("from-mime"),
+                    user=parsed_body.get("user"),
                     rcpts=parsed_body.get("rcpts", []),
                     mta_name=parsed_body.get("mta-name"),
                     mta_host=parsed_body.get("mta-host"),
@@ -1363,6 +1543,25 @@ class RspamdSettingsView(PydanticView):
         if not verify_api_key(s, self.request.headers.get(cfg["xspct_db_api_header"]), cfg):
             return _log_response(s, web.Response(status=401, text="401 Unauthorized"))
 
+        max_rcpts = int(cfg.get("xspct_db_rspamd_max_rcpts", 500))
+        if max_rcpts > 0 and len(rspamd_req.rcpts) > max_rcpts:
+            return _log_response(
+                s,
+                web.Response(status=400, text=f"400 Bad Request: more than {max_rcpts} recipients"),
+            )
+
+        lowercase = bool(cfg.get("xspct_db_lowercase_keys", False))
+        if lowercase:
+            # Everything is processed in lowercase: backend queries, caches, rewrite rules and the keys of the answer.
+            rspamd_req = rspamd_req.model_copy(
+                update={
+                    "from_addr": _fold(rspamd_req.from_addr),
+                    "from_mime": _fold(rspamd_req.from_mime) if rspamd_req.from_mime else rspamd_req.from_mime,
+                    "user": _fold(rspamd_req.user) if rspamd_req.user else rspamd_req.user,
+                    "rcpts": [_fold(rcpt) for rcpt in rspamd_req.rcpts],
+                }
+            )
+
         fmt = _detect_response_format(self.request)
 
         # --- Response cache lookup ---
@@ -1384,9 +1583,15 @@ class RspamdSettingsView(PydanticView):
         # Look up all addresses from envelope sender + recipients.
         # Apply rewrite rules before the prefilter so the domain whitelist sees
         # the canonical address.  Original addresses are kept as response keys.
-        raw_addresses = list(dict.fromkeys(addr for addr in ([rspamd_req.from_addr] + rspamd_req.rcpts) if addr))
+        # The user is looked up when it is an address; a login name is not.
+        participants = [rspamd_req.from_addr, rspamd_req.from_mime, *rspamd_req.rcpts]
+        if rspamd_req.user and "@" in rspamd_req.user:
+            participants.append(rspamd_req.user)
+        raw_addresses = list(dict.fromkeys(addr for addr in participants if addr))
         rs_rewrite_rules = self.request.app.get("rewrite_rules", [])
-        rs_rewrite_map: dict[str, str] = {addr: rewrite.apply_rewrite_rules(addr, rs_rewrite_rules) for addr in raw_addresses}
+        rs_rewrite_map = {
+            addr: _lookup_address(rewrite.apply_rewrite_rules(addr, rs_rewrite_rules), cfg) for addr in raw_addresses
+        }
         canonical_addresses = list(dict.fromkeys(rs_rewrite_map.values()))
         with latency.span("prefilter"):
             canonical_addresses = prefilter.filter_addresses(s, canonical_addresses, self.request.app)
@@ -1394,8 +1599,16 @@ class RspamdSettingsView(PydanticView):
         # Originals whose canonical form passed the prefilter.
         addresses = [a for a in rs_rewrite_map if rs_rewrite_map[a] in filtered_canonical_set]
 
-        async def _rs_task() -> tuple[bytes, str]:
-            """Run backend queries and build the Rspamd settings response."""
+        async def _rs_task() -> tuple[bytes, str, bool]:
+            """Run backend queries and build the Rspamd settings response.
+
+            The last item is ``True`` when the backend failed and nothing could be answered, or when the
+            answer would be ambiguous (see :func:`_identities_ambiguous`).  A partial failure is reported in
+            ``settings_error`` of the answer.  Neither is cached.
+            """
+            settings_errors: list[str] = []
+            # Backend results are written to the object caches only once the answer is known to be usable.
+            pending_cache_writes: list[tuple[dict[str, Any], dict[str, Any]]] = []
             userdata: dict[str, Any] = {"users": {}}
             user_to_pkey: dict[str, Any] = {}
             if addresses:
@@ -1430,9 +1643,21 @@ class RspamdSettingsView(PydanticView):
                     userdata["users"][effective_pkey] = cached_obj
                     user_to_pkey[u["username"]] = effective_pkey
 
+                direct_failed = False
                 if backend_users:
-                    userdata, user_to_pkey, _ = await run_queries(s, "", False, backend_users, userdata, user_to_pkey, cfg)
-                    await cache.set_cache(s, userdata, user_to_pkey, cfg)
+                    userdata, user_to_pkey, backend_err = await run_queries(
+                        s, "", False, backend_users, userdata, user_to_pkey, cfg
+                    )
+                    if isinstance(backend_err, str):
+                        direct_failed = True
+                        settings_errors.append(f"user query failed: {backend_err}")
+                    else:
+                        pending_cache_writes.append(({"users": dict(userdata["users"])}, dict(user_to_pkey)))
+                if not direct_failed:
+                    fallback_error = await _resolve_subaddresses(s, query_addresses, userdata, user_to_pkey, self.request.app)
+                    if isinstance(fallback_error, str):
+                        direct_failed = True
+                        settings_errors.append(f"subaddress query failed: {fallback_error}")
                 # Re-key results for rewritten addresses: update user_to_pkey so the
                 # original (pre-rewrite) address resolves to the same primary key as
                 # the canonical address.  Do NOT copy user objects under the original
@@ -1484,8 +1709,12 @@ class RspamdSettingsView(PydanticView):
                             dom_ud, dom_u2p, dom_err = await _run_queries_wc(
                                 s, "", False, backend_dom_users, dom_ud, dom_u2p, cfg, wildcard=True
                             )
-                            if not isinstance(dom_err, str):
-                                await cache.set_cache(s, dom_ud, dom_u2p, cfg)
+                            if isinstance(dom_err, str):
+                                settings_errors.append(f"wildcard query failed: {dom_err}")
+                            elif not direct_failed:
+                                # A wildcard answer found while a direct query failed must not be cached: the
+                                # next request would find it, skip the failing query and look complete.
+                                pending_cache_writes.append(({"users": dict(dom_ud["users"])}, dict(dom_u2p)))
                         if logger.isEnabledFor(logging.DEBUG):
                             logger.debug(
                                 "%s - rspamd wildcard pass done: dom_u2p=%s dom_ud_keys=%s dom_err=%s",
@@ -1494,26 +1723,28 @@ class RspamdSettingsView(PydanticView):
                                 list(dom_ud.get("users", {})),
                                 dom_err,
                             )
-                        if not isinstance(dom_err, str):
-                            for addr, domain_keys in addr_to_wks.items():
-                                matched_domain_key = next((dk for dk in domain_keys if dk in dom_u2p), None)
-                                if matched_domain_key is not None:
-                                    wildcard_pkey = dom_u2p[matched_domain_key]
-                                    logger.debug(
-                                        "%s - rspamd wildcard matched: addr=%r domain_key=%r -> pkey=%r",
-                                        s,
-                                        addr,
-                                        matched_domain_key,
-                                        wildcard_pkey,
-                                    )
-                                    # Store under primary key so settings_data.users is keyed correctly.
-                                    if wildcard_pkey not in userdata["users"]:
-                                        userdata["users"][wildcard_pkey] = dom_ud["users"][wildcard_pkey]
-                                    user_to_pkey[addr] = wildcard_pkey
-                                else:
-                                    logger.debug(
-                                        "%s - rspamd wildcard no match for addr=%r domain_keys=%s", s, addr, addr_to_wks[addr]
-                                    )
+                        # What the successful wildcard queries found is used even when another one failed
+                        for addr, domain_keys in addr_to_wks.items():
+                            matched_domain_key = next(
+                                (dk for dk in domain_keys if dk in dom_u2p and dom_u2p[dk] in dom_ud["users"]), None
+                            )
+                            if matched_domain_key is not None:
+                                wildcard_pkey = dom_u2p[matched_domain_key]
+                                logger.debug(
+                                    "%s - rspamd wildcard matched: addr=%r domain_key=%r -> pkey=%r",
+                                    s,
+                                    addr,
+                                    matched_domain_key,
+                                    wildcard_pkey,
+                                )
+                                # Store under primary key so settings_data.users is keyed correctly.
+                                if wildcard_pkey not in userdata["users"]:
+                                    userdata["users"][wildcard_pkey] = dom_ud["users"][wildcard_pkey]
+                                user_to_pkey[addr] = wildcard_pkey
+                            else:
+                                logger.debug(
+                                    "%s - rspamd wildcard no match for addr=%r domain_keys=%s", s, addr, addr_to_wks[addr]
+                                )
 
             # Keep only primary-key entries for users that were actually found.
             # This removes alias-keyed copies added by the multi-address attribution
@@ -1521,13 +1752,20 @@ class RspamdSettingsView(PydanticView):
             found_primary_keys: set[Any] = {user_to_pkey[addr] for addr in addresses if addr in user_to_pkey}
             userdata["users"] = {k: v for k, v in userdata["users"].items() if k in found_primary_keys}
 
+            if settings_errors and not userdata["users"]:
+                logger.error("%s - rspamd settings: %s", s, "; ".join(settings_errors))
+                return b"", "text/plain", True
+            sd = _build_settings_data(userdata, cfg, user_to_pkey, settings_errors)
+            if _identities_ambiguous(userdata["users"], sd, user_to_pkey, raw_addresses, lowercase=lowercase):
+                logger.error("%s - rspamd settings: an address would resolve to another user than the rules ran for", s)
+                return b"", "text/plain", True
+
             # Resolve rcpt query addresses to the primary keys used in userdata["users"].
             # This handles cases where the backend primary_key differs from the query address
             # (e.g. LDAP primary_key: uid, or a normalised mail attribute value).
             rcpt_primary_keys = [user_to_pkey.get(r, r) for r in rspamd_req.rcpts]
             computed = _compute_rcpt_settings(userdata, rcpt_primary_keys, cfg)
             fired_rules: list[str] = computed.pop("fired_rules", [])
-            sd = _build_settings_data(userdata, cfg, user_to_pkey)
             if sd:
                 sd["profile"] = {"applied_rules": fired_rules}
             elif fired_rules:
@@ -1535,12 +1773,17 @@ class RspamdSettingsView(PydanticView):
             reply = RspamdSettingsResponse(
                 **computed,
                 settings_data=sd,
-                settings_error=[],
+                settings_error=settings_errors,
             )
             reply_dict = reply.model_dump(exclude_none=True)
             body, ctype = _serialize_body(reply_dict, fmt)
+            for written_userdata, written_user_to_pkey in pending_cache_writes:
+                await cache.set_cache(s, written_userdata, written_user_to_pkey, cfg)
+            if settings_errors:
+                logger.error("%s - rspamd settings are incomplete: %s", s, "; ".join(settings_errors))
+                return body, ctype, False
             cache.set_response(response_cache_key, (body, ctype), cfg)
-            return body, ctype
+            return body, ctype, False
 
         request_timeout = float(cfg.get("xspct_db_request_timeout", 0))
         try:
@@ -1556,7 +1799,9 @@ class RspamdSettingsView(PydanticView):
         if timed_out:
             return _log_response(s, web.Response(status=504, text="504 Request Timeout"))
 
-        result_body, result_ctype = result
+        result_body, result_ctype, backend_failed = result
+        if backend_failed:
+            return _log_response(s, web.Response(status=503, text="503 Backend Unavailable"))
         return _log_response(
             s,
             web.Response(

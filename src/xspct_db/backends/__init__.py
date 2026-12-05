@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import timeit
 from typing import Any
@@ -111,16 +112,18 @@ async def _run_parallel_phase(
     results = await asyncio.gather(*tasks)
     query_error: str | bool = False
     for phase_userdata, phase_user_to_pkey, phase_error in results:
-        userdata, user_to_pkey, query_error = _merge_phase_results(
+        userdata, user_to_pkey, _ = _merge_phase_results(
             userdata,
             user_to_pkey,
             phase_userdata,
             phase_user_to_pkey,
             phase_error,
         )
-        if isinstance(query_error, str):
-            logger.error("%s - query error: %s", s, query_error)
-            return userdata, user_to_pkey, query_error
+        if isinstance(phase_error, str):
+            logger.error("%s - query error: %s", s, phase_error)
+            # The queries are independent: what the others found stays, the first error is reported.
+            if not isinstance(query_error, str):
+                query_error = phase_error
     return userdata, user_to_pkey, query_error
 
 
@@ -144,6 +147,9 @@ async def run_queries(
     """
     query_error: str | bool = False
     parallel_phase: list[tuple[str, dict[str, Any]]] = []
+    # Merging works in place, and the entries handed in may be shared with the cache. Work on a copy, so
+    # that no outcome, a failed query included, changes what the caller (or the cache) holds.
+    userdata = copy.deepcopy(userdata)
 
     for qk, qv in cfg.get("xspct_db_queries", {}).items():
         if wildcard and not qv.get("wildcard_domain_query"):

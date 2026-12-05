@@ -7,8 +7,48 @@
 
 ## Unreleased
 
+### Added
+- `/v1/rspamd-settings` takes `from-mime` (address of the `From` header) and `user`
+  (authenticated user, looked up when it is an address) and returns the users of
+  them together with those of the envelope sender and recipients. Both are part of
+  the default `rspamd_key_fields`. `from`, `from-mime`, `user` and `rcpts` are always part of
+  the response cache key, even in a configuration that lists the fields itself and leaves one out.
+  `from-mime` may be `null`
+- `xspct_db_rspamd_max_rcpts` (default 500, `0` turns the limit off) limits the recipients
+  of a `/v1/rspamd-settings` request
+- `xspct_db_lowercase_keys` (default `false`) lowercases ASCII letters in lookup addresses and
+  response keys on all three lookup endpoints without changing backend attribute values
+- `xspct_db_subaddress_fallback` (default `false`) lets all three lookup endpoints retry a tagged
+  address without `+tag` after an exact miss and before a configured domain wildcard
+
+### Changed
+- **Breaking:** `/v1/rspamd-settings` reports failing backend queries: `503 Backend Unavailable`
+  when nothing could be answered, `settings_error` in the response when only some
+  queries failed. Neither is stored in the response cache. Before, the failure was dropped: the answer could be
+  empty or incomplete without a hint, an empty answer was cached and `settings_error` was always
+  empty. An empty `settings_error` means that no error was detected
+- **Breaking:** `/v1/rspamd-settings` answers `400` for a request with more than
+  `xspct_db_rspamd_max_rcpts` recipients, and for `from-mime` or `user` that are neither a string
+  nor `null`
+- **Breaking:** when two users share the same alias, the conflict is reported in `settings_error`
+  and the alias points to the user whose primary key sorts first (before, the last user found won);
+  aliases from the alias fields take precedence over the addresses that were looked up
+- Alias lists in `settings_data` have no duplicates
+- The independent queries of a parallel phase are all merged even when one of them fails; the first
+  error is still reported, and a failed phase still stops the dependent phases that follow.
+  `/v1/rspamd-settings` uses what the others found, whatever their order in the configuration
+- A wildcard answer that was found while a direct query failed is not cached, so a retry
+  asks the failing query again instead of looking complete. Users found by a request that is
+  refused as ambiguous are not cached either
+- A lookup no longer changes users held by the cache, whatever its outcome
+- The OpenAPI description of `/v1/rspamd-settings` lists `400`, `503` and `504`
+
 ### Fixed
 - Requests that time out continue in the background when a slot is available
+- In lowercase mode, LDAP attributes a uniquely matching result to its queried address even
+  when the stored address uses different casing
+- The Rspamd consistency check follows Lua's `+tag` and `@domain` fallback order. It refuses
+  responses that could associate a matched address with a different user than the service used
 
 ## 0.9.1 — 2026-12-04
 

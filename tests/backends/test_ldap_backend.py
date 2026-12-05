@@ -372,29 +372,33 @@ async def test_query_attribution_via_frag_values():
 # ---------------------------------------------------------------------------
 
 
-async def test_query_multi_address_attribution_alias_in_row():
+@pytest.mark.parametrize(
+    ("stored_local", "lowercase", "competing_local"),
+    [("cr", False, None), ("CR", False, None), ("CR", True, None), ("CR", True, "Cr"), ("cr", True, "CR")],
+)
+async def test_query_multi_address_attribution_alias_in_row(stored_local, lowercase, competing_local):
     """Both from-address (primary mail) and rcpt-address (alias) map to the same entry.
 
-    Scenario: from=c.rosenberg@heinlein.de, rcpts=[c.rosenberg@mailbox.org]
-    LDAP returns one entry with mail=heinlein AND mailLocalAddress=mailbox.org.
-    Both addresses must appear in user_to_pkey so the rules engine can resolve
-    the rcpt to the correct user object.
+    LDAP may return stored mixed-case values even when the search used
+    lowercase. In lowercase mode both queries still resolve to the same row.
     """
     bonsai_mock = _make_bonsai_mock()
     conn = AsyncMock()
-    conn.search = AsyncMock(
-        return_value=[
-            {
-                "mail": "cr@mailexample.de",
-                "uid": "cr",
-                "mailLocalAddress": "cr-alias@mailexample.de",
-            },
-        ]
-    )
+    entries = [
+        {
+            "mail": f"{local}@mailexample.de",
+            "uid": "cr",
+            "mailLocalAddress": f"{local}-alias@mailexample.de",
+        }
+        for local in (stored_local, competing_local)
+        if local is not None
+    ]
+    conn.search = AsyncMock(return_value=entries)
     ldap_backend._pools["ldap_users"] = _make_pool(conn)
 
     cfg = {
         **LDAP_CFG,
+        "xspct_db_lowercase_keys": lowercase,
         "xspct_db_queries": {
             "ldap_users": {
                 **LDAP_CFG["xspct_db_queries"]["ldap_users"],
@@ -427,12 +431,15 @@ async def test_query_multi_address_attribution_alias_in_row():
             cfg,
         )
 
+    assert set(ud["users"]) == {entry["mail"] for entry in entries}
+    if competing_local and stored_local != "cr":
+        assert error == "500 ambiguous LDAP result"
+        assert u2p == {}
+        return
+
     assert error is False
-    # Primary address attributed directly.
-    assert u2p.get("cr@mailexample.de") == "cr@mailexample.de"
-    # Alias address must also be attributed to the same primary key.
-    assert u2p.get("cr-alias@mailexample.de") == "cr@mailexample.de"
-    # User is stored only under its primary key; re-keying for responses is the
-    # responsibility of the route handler, not the backend.
-    assert "cr@mailexample.de" in ud["users"]
-    assert "cr-alias@mailexample.de" not in ud["users"]
+    pkey = f"{stored_local}@mailexample.de"
+    if stored_local == "cr" or lowercase:
+        assert u2p == {"cr@mailexample.de": pkey, "cr-alias@mailexample.de": pkey}
+    else:
+        assert u2p == {}

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import time
 from typing import Any
 
@@ -117,3 +118,30 @@ async def test_run_queries_keeps_use_result_queries_sequential(monkeypatch: pyte
     assert second_ran is True
     assert userdata["users"][_USER["username"]]["steps"] == ["first", "second"]
     assert user_to_pkey[_USER["username"]] == _USER["username"]
+
+
+async def test_run_queries_keeps_results_of_healthy_queries_when_an_earlier_one_fails():
+    """The queries of a parallel phase are independent: the error is reported, the others' results stay."""
+    cfg: dict[str, Any] = {"xspct_db_queries": {"broken": {"db_type": "error"}, "ok": {"db_type": "dummy"}}}
+    userdata, _, error = await run_queries("s", "", False, [_USER], {"users": {}}, {}, cfg)
+    assert error == "500 raise custom error"
+    assert "alice@mailexample.de" in userdata["users"]
+
+
+@pytest.mark.parametrize(
+    "queries",
+    [
+        {"ok": {"db_type": "dummy"}},
+        {"broken": {"db_type": "error"}, "ok": {"db_type": "dummy"}},
+        {"ok": {"db_type": "dummy"}, "broken": {"db_type": "error"}},
+    ],
+)
+async def test_run_queries_does_not_change_the_userdata_it_was_given(queries):
+    """Entries handed in may be shared with the cache: a merge, or a failure after it, must not touch them."""
+    username = _USER["username"]
+    given = {"users": {username: {"uid": "cached", "aliases": ["a@mailexample.de"]}}}
+    before = copy.deepcopy(given)
+    result, _, _ = await run_queries("s", "", False, [_USER], given, {}, {"xspct_db_queries": queries})
+    assert given == before
+    # The merged answer is what the caller gets back.
+    assert result["users"][username]["uid"] == ["cached", username]

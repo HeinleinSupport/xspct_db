@@ -30,6 +30,8 @@ class RspamdSettingsRequest(BaseModel):
 
     uid: str = Field(default="", description="Rspamd session UID.")
     from_addr: str = Field(default="", alias="from", description="Envelope sender.")
+    from_mime: str | None = Field(default=None, alias="from-mime", description="Sender address of the From header.")
+    user: str | None = Field(default=None, description="Authenticated user; looked up when it is an address.")
     rcpts: list[str] = Field(default_factory=list, description="Envelope recipients.")
     mta_name: str | None = Field(default=None, alias="mta-name", description="MTA name reported by Rspamd.")
     mta_host: str | None = Field(default=None, alias="mta-host", description="MTA hostname reported by Rspamd.")

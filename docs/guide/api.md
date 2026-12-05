@@ -52,6 +52,17 @@ See [Prometheus metrics](metrics.md) for activation, authentication and example 
 The canonical path prefix is `/v1/`; legacy paths (`/query/v1/{user}`,
 `/query-json/v1`, `/rspamd-settings/v1`) are accepted for backwards compatibility.
 
+Both lookup options default to `false` and apply to all three endpoints:
+
+- `xspct_db_lowercase_keys: true` lowercases ASCII letters in lookup addresses before rewriting
+  and normalizes the rewritten address too. Response keys are lowercase; backend attribute values keep their case.
+  When changing this option, restart the service and invalidate or let its Redis object-cache entries expire.
+  Do not share the same Redis object-cache database between instances using different casing modes.
+- `xspct_db_subaddress_fallback: true` tries `alice@mailexample.de` after a successful lookup
+  of `alice+tag@mailexample.de` found no match, but before trying a configured domain wildcard.
+  The exact address always takes precedence; backend errors are not treated as misses.
+  This setting does not change whether the mail transport accepts tagged addresses.
+
 ### `GET /v1/query/{user}`
 
 Look up a single user across all configured query backends.
@@ -144,7 +155,8 @@ Returns `504 Request Timeout` when the per-request timeout is exceeded.
 Returns an Rspamd settings blob for use with the Rspamd HTTP settings module.
 The response cache (`xspct_db_response_cache`) is consulted first when enabled; on a miss the
 result is stored for subsequent identical requests.  The cache key is built from the fields
-listed in `xspct_db_response_cache.rspamd_key_fields`.
+listed in `xspct_db_response_cache.rspamd_key_fields`; `from`, `from-mime`, `user` and `rcpts` are
+always part of it, because they decide which users are looked up.
 
 **Authentication:** `X-Api-Key` header
 
@@ -157,6 +169,8 @@ listed in `xspct_db_response_cache.rspamd_key_fields`.
 {
   "uid": "<rspamd-session-uid>",
   "from": "sender@mailexample.de",
+  "from-mime": "sender@mailexample.de",
+  "user": "sender@mailexample.de",
   "rcpts": ["recipient@mailexample.de"],
   "mta-name": "postfix",
   "mta-host": "mail.example.com",
@@ -195,11 +209,37 @@ listed in `xspct_db_response_cache.rspamd_key_fields`.
 
 Fields with `null` values (`groups_enabled`, `symbols_enabled`) are omitted from the response (`exclude_none=True`).
 
-`settings_data` contains all users found for the envelope addresses (sender + recipients)
-mapped by primary key, plus a reverse alias map.  It is an empty object when no users are found.
-`settings_error` contains any error messages produced during settings evaluation.
+`from` is the envelope sender, `from-mime` the address of the `From` header and `user` the
+authenticated user; the user is looked up only when it is an address.
 
+`settings_data` contains all users found for these addresses and the recipients
+mapped by primary key, plus a reverse alias map.  It is an empty object when no users are found.
+By default addresses and the keys of `users` and `aliases` keep their case. With
+`xspct_db_lowercase_keys: true` the addresses of the request are lowercased before they are
+looked up, and so are the keys of `users` and `aliases` (and the primary keys they refer to); that
+means the ASCII letters, like Lua's `lower()` in the consumer. The entries keep their values.
+`from-mime` and `user` must be strings or `null`; other types return `400`. Alias lists have no duplicates. Returns `400 Bad Request` when the request has more recipients than
+`xspct_db_rspamd_max_rcpts` (default 500; 0 turns the limit off).
+
+`settings_error` lists the failures of the backend queries. It is empty when no error was
+detected. A non-empty list means that `settings_data` may be incomplete (some of the queries
+failed); such a response is not stored in the response cache. When the backend failed and no user could be
+answered, the endpoint returns `503 Backend Unavailable` instead. Two users that share the same
+alias are reported in the list too (`settings_data aliases are ambiguous: two users share an alias`);
+the alias then points to the user whose primary key sorts first (aliases from the alias fields take
+precedence over the addresses that were looked up).
+
+For each address matched by the service, the endpoint checks which exported user Lua would read.
+It follows Lua's order: exact user or alias for each spelling (original, lowercase and lowercase
+without `+tag`), then caseless matches, then the `@domain` alias. If Lua could read a different
+user, or lowercasing would collapse two exported user keys, the endpoint returns
+`503 Backend Unavailable`. It does not cache the response or fresh backend results, but existing
+Redis entries may still be copied into L1. This check does not assign policies to addresses
+that had no match on the service side.
+
+Returns `400 Bad Request` for an invalid body or when the request has too many recipients.
 Returns `401 Unauthorized` on bad/missing API key.
+Returns `503 Backend Unavailable` when the backend queries failed and nothing could be answered.
 Returns `503 Service Overloaded` when all foreground query slots are busy.
 Returns `504 Request Timeout` when the per-request timeout is exceeded.
 

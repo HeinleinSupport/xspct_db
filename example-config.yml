@@ -23,6 +23,12 @@ xspct_db_request_timeout: 0
 # Read a per-request timeout from this header (leave empty to disable)
 xspct_db_request_timeout_header: ""
 
+# Global lookup options for /v1/query, /v1/query-json and /v1/rspamd-settings.
+# Lowercase ASCII lookup and response keys; preserve backend attribute values.
+xspct_db_lowercase_keys: false
+# Retry a tagged address without +tag after an exact miss, before domain wildcard.
+xspct_db_subaddress_fallback: false
+
 # ---------------------------------------------------------------------------
 # Concurrency — foreground / background query queues
 # Only active when xspct_db_request_timeout > 0.
@@ -92,6 +98,8 @@ xspct_db_response_cache:
   # Remove fields that are always unique (e.g. settings-id) to improve hit rate.
   rspamd_key_fields:
     - from
+    - from-mime
+    - user
     - rcpts
     - mta-name
     - settings-name
@@ -263,3 +271,6 @@ xspct_db_value_split:
 # ---------------------------------------------------------------------------
 xspct_db_rspamd_alias_fields:
   - aliases
+
+# Maximum number of recipients in one /v1/rspamd-settings request (0 = no limit)
+xspct_db_rspamd_max_rcpts: 500

@@ -24,6 +24,9 @@ All keys are optional; unspecified keys fall back to the defaults shown below.
 | `xspct_db_background_slots` | `5` | Maximum concurrent background queries after a timeout |
 | `xspct_db_client_max_size` | `1048576` | Maximum accepted request body size in bytes (default 1 MiB) |
 | `xspct_db_query_json_max_users` | `500` | Maximum number of users accepted in a single `POST /v1/query-json` request |
+| `xspct_db_rspamd_max_rcpts` | `500` | Maximum number of recipients accepted in a single `POST /v1/rspamd-settings` request (`0`: no limit) |
+| `xspct_db_lowercase_keys` | `false` | Lowercase ASCII letters in lookup addresses and response keys on all lookup endpoints. Backend attribute values keep their case. |
+| `xspct_db_subaddress_fallback` | `false` | On all lookup endpoints, retry an unmatched tagged address without `+tag` before the configured domain wildcard. Align this setting with your mail transport's subaddress policy. |
 
 ## Authentication
 
@@ -165,8 +168,11 @@ xspct_db_response_cache:
   max_entries: 5000    # maximum number of cached responses
   # Fields of the rspamd-settings request used to build the cache key.
   # Removing fields that are always unique (e.g. settings-id) improves hit rate.
+  # from, from-mime, user and rcpts are always part of the key, listed or not.
   rspamd_key_fields:
     - from
+    - from-mime
+    - user
     - rcpts
     - mta-name
     - settings-name
@@ -177,7 +183,7 @@ xspct_db_response_cache:
 
 - `/v1/query-json` — keyed by the sorted tuple of user addresses in the request.
   Two requests with the same users in different order produce the same cache key.
-- `/v1/rspamd-settings` — keyed by the fields listed in `rspamd_key_fields`.
+- `/v1/rspamd-settings` — keyed by the fields listed in `rspamd_key_fields`, plus `from`, `from-mime`, `user` and `rcpts`.
   `rcpts` is stored as a `frozenset` so order does not matter.
 
 Set `enabled: false` to disable the response cache entirely.

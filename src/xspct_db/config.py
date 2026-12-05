@@ -36,6 +36,12 @@ DEFAULTS: dict[str, Any] = {
     "xspct_db_request_timeout_header": "",
     "xspct_db_request_timeout_header_max": 120,
     "xspct_db_query_json_max_users": 500,
+    "xspct_db_rspamd_max_rcpts": 500,
+    # False: lookup addresses and response keys keep their case.  True: all lookup endpoints lowercase
+    # the addresses and the keys of the answer (ASCII letters, like Lua's lower()).
+    "xspct_db_lowercase_keys": False,
+    # True: after an exact miss, retry an address without its +tag before the domain wildcard.
+    "xspct_db_subaddress_fallback": False,
     "xspct_db_foreground_slots": 30,
     "xspct_db_background_slots": 5,
     "xspct_db_stats_enabled": True,
@@ -124,7 +130,7 @@ DEFAULTS: dict[str, Any] = {
         "enabled": True,
         "expire": 10,
         "max_entries": 5000,
-        "rspamd_key_fields": ["from", "rcpts", "mta-name", "settings-name", "settings-id"],
+        "rspamd_key_fields": ["from", "from-mime", "user", "rcpts", "mta-name", "settings-name", "settings-id"],
     },
 }
 

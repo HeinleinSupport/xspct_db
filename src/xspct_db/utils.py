@@ -7,8 +7,17 @@ from __future__ import annotations
 
 import contextvars
 import secrets
+import string
 import timeit
 from typing import Any
+
+_ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def ascii_lower(value: str) -> str:
+    """Lowercase ASCII letters, matching Lua's lower() for address keys."""
+    return value.translate(_ASCII_LOWER)
+
 
 # Per-async-task request start time (safe for concurrent requests).
 _time_start_var: contextvars.ContextVar[float] = contextvars.ContextVar("time_start", default=0.0)
