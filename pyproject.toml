@@ -78,7 +78,7 @@ dev = [
   # Pinned exactly: both add checks between releases, which would otherwise
   # fail CI (and differ from local runs) without any code change.
   "ruff==0.16.4",
-  "pyrefly==1.3.2",
+  "pyrefly==1.5.1",
   "reuse>=4.0",
   "cyclonedx-bom>=5.0",
 ]
