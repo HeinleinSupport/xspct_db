@@ -45,3 +45,6 @@ config.yml
 
 # old src
 old_src/
+
+# Cache of the Ansible editor extension
+.cache/ansible-environments/
