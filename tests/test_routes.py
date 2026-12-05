@@ -313,6 +313,24 @@ async def test_query_returns_504_on_timeout(delay_app_client):
     assert xstats.stats["requests_timeout"] == 1
 
 
+async def test_timeout_promotes_work_and_rejects_only_when_background_is_full(delay_app_client):
+    from xspct_db import stats
+
+    headers = {"X-Api-Key": "test-key"}
+    path = "/v1/query/user@mailexample.de"
+    assert (await delay_app_client.get(path, headers=headers)).status == 504
+    assert stats.stats["background_in_flight"] == 1
+    assert stats.stats["background_rejected"] == 0
+    assert (await delay_app_client.get(path, headers=headers)).status == 504
+    assert stats.stats["background_rejected"] == 1
+
+    await asyncio.wait_for(asyncio.gather(*delay_app_client.app["bg_tasks"]), timeout=2)
+    assert stats.stats["background_completed"] == 1
+    assert stats.stats["background_in_flight"] == 0
+    assert not delay_app_client.app["bg_tasks"]
+    assert not delay_app_client.app["bg_sem"].locked()
+
+
 async def test_query_json_returns_504_on_timeout(delay_app_client):
     """POST /v1/query-json returns 504 when the backend exceeds the timeout."""
     from xspct_db import stats as xstats

@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+### Fixed
+- Requests that time out continue in the background when a slot is available
+
 ## 0.9.1 — 2026-12-04
 
 ### Added

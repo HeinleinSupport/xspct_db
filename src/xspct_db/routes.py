@@ -288,13 +288,12 @@ async def _run_with_queues(
         return result, False
     except asyncio.TimeoutError:
         stats.stats["requests_timeout"] += 1
-        # Try to promote to background (non-blocking).
-        try:
-            await asyncio.wait_for(bg_sem.acquire(), timeout=0)
-        except asyncio.TimeoutError:
+        if bg_sem.locked():
             task.cancel()
             stats.stats["background_rejected"] += 1
             return None, True
+        # An unlocked semaphore is acquired without yielding to the event loop.
+        await bg_sem.acquire()
         # Hand task to background finalizer.
         stats.stats["background_in_flight"] += 1
         bg_task = asyncio.create_task(_finalize_background(s, task, bg_sem, bg_tasks))
