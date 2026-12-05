@@ -22,7 +22,9 @@ Run the xspct_db test suite with pytest.
    Append any flags derived from the argument above.
 
 3. **Report results**:
+   - Exact command and selected scope
    - Total passed / failed / errors / skipped
+   - Distinguish mocked tests from live integration checks; do not count skips as passes
    - For each failure: test name, file, line, full error message and traceback
    - For each error: same detail
    - If coverage was requested: coverage percentage per module and overall total
@@ -30,5 +32,5 @@ Run the xspct_db test suite with pytest.
 ## Notes
 
 - Tests use `pytest-asyncio` with `asyncio_mode = "auto"` — all async tests run without extra decorators.
-- Test email addresses always use `@mailexample.de`. Flag any test that uses a different domain as a bug.
+- Test email addresses always use `@mailexample.test`. Flag any test that uses a different domain as a bug.
 - The `delay` backend (`db_type: delay`) is used to test timeout/queue behaviour; its tests may take slightly longer.
