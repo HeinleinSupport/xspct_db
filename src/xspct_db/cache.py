@@ -481,7 +481,7 @@ async def set_cache(
         async with latency.span("redis.set_user"), connection.pipeline(transaction=False) as pipe:
             for k, v in userdata.get("users", {}).items():
                 k = str(k)
-                pipe.setex(prefix_user + k, expire, json.dumps(v))
+                pipe.set(prefix_user + k, json.dumps(v), ex=expire)
                 logger.debug(
                     "%s - Redis write: user key=%s  fields=%s  expire=%ds",
                     s,
@@ -490,13 +490,13 @@ async def set_cache(
                     expire,
                 )
                 for av in v.get("aliases", []):
-                    pipe.setex(prefix_alias + str(av), expire, k)
+                    pipe.set(prefix_alias + str(av), k, ex=expire)
                     logger.debug("%s - Redis write: alias %s \u2192 %s", s, prefix_alias + str(av), k)
                 for mv in v.get("mail", []):
-                    pipe.setex(prefix_alias + str(mv), expire, k)
+                    pipe.set(prefix_alias + str(mv), k, ex=expire)
                     logger.debug("%s - Redis write: mail alias %s \u2192 %s", s, prefix_alias + str(mv), k)
             for k, v in user_to_pkey.items():
-                pipe.setex(prefix_alias + str(k), expire, str(v))
+                pipe.set(prefix_alias + str(k), str(v), ex=expire)
                 logger.debug("%s - Redis write: u2p alias %s \u2192 %s", s, prefix_alias + str(k), str(v))
             await pipe.execute()
     except Exception as exc:
@@ -527,7 +527,7 @@ async def set_negative_cache(s: str, neg_users: list[str], cfg: dict[str, Any]) 
     try:
         async with latency.span("redis.set_negative"), connection.pipeline(transaction=False) as pipe:
             for user in neg_users:
-                pipe.setex(prefix + user, expire, 1)
+                pipe.set(prefix + user, 1, ex=expire)
             await pipe.execute()
     except Exception as exc:
         logger.error("%s - error in set_negative_cache pipeline: %s", s, exc)
