@@ -7,6 +7,8 @@
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-05
+
 ### Added
 - `/v1/rspamd-settings` takes `from-mime` (address of the `From` header) and `user`
   (authenticated user, looked up when it is an address) and returns the users of
