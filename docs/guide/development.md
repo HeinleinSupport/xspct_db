@@ -118,16 +118,14 @@ sphinx-build -b html . _build/html
 
 ## Version bumps
 
-Keep `pyproject.toml` and `src/xspct_db/__init__.py` in sync:
+Set `version = "x.y.z"` only in `pyproject.toml`; `__version__` in
+`src/xspct_db/__init__.py` is derived from the installed package metadata
+(`importlib.metadata`), so re-install the package (`pip install -e .`) after a
+bump:
 
 ```toml
 # pyproject.toml
 version = "0.7.0"
-```
-
-```python
-# src/xspct_db/__init__.py
-__version__ = "0.7.0"
 ```
 
 ## Adding a new backend
