@@ -63,6 +63,12 @@ Both lookup options default to `false` and apply to all three endpoints:
   The exact address always takes precedence; backend errors are not treated as misses.
   This setting does not change whether the mail transport accepts tagged addresses.
 
+Independent of both options, the LDAP and MySQL backends attribute a row that the database matched
+in another case to the address that was queried: a search for `Alice@mailexample.test` that returns
+`alice@mailexample.test` finds that user, and the primary key stays as stored. An exact match wins;
+when several rows differ from the queried address in case only and none matches exactly, the query
+fails with `500` instead of guessing.
+
 ### `GET /v1/query/{user}`
 
 Look up a single user across all configured query backends.

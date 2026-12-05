@@ -16,6 +16,9 @@ from typing import Any
 
 from xspct_db import latency, stats
 from xspct_db.backends.base import (
+    apply_folded_matches,
+    collect_folded_matches,
+    index_folded_inputs,
     match_attributed_user,
     merge_userdata,
     split_values_into_list,
@@ -314,6 +317,8 @@ async def query(
         owner = (uf["orig_username"], uf["force_prim_key"])
         for param in uf["frag_params"]:
             frag_param_to_user.setdefault(str(param), owner)
+    folded_inputs = index_folded_inputs(user_frags, "frag_params")
+    folded_matches: dict[str, set[str]] = {}
 
     for entry in search:
         row_values = frozenset(str(v) for v in entry.values() if v is not None)
@@ -353,4 +358,10 @@ async def query(
             if uf["orig_username"] not in user_to_pkey:
                 if uf["effective_username"] in row_values or any(str(p) in row_values for p in uf["frag_params"]):
                     user_to_pkey[uf["orig_username"]] = pk
+        collect_folded_matches(folded_matches, folded_inputs, row_values, pk)
+
+    for username in apply_folded_matches(folded_matches, user_to_pkey, userdata):
+        count_backend_error(cfg, "mysql", query_name, "query")
+        logger.error("%s (%s) - (%s) - several rows match %r in another case", s, timer(), query_name, username)
+        error = "500 ambiguous MySQL result"
     return userdata, user_to_pkey, error

@@ -16,13 +16,16 @@ from typing import Any
 
 from xspct_db import latency, stats
 from xspct_db.backends.base import (
+    apply_folded_matches,
+    collect_folded_matches,
+    index_folded_inputs,
     match_attributed_user,
     merge_userdata,
     split_values_into_list,
     translate_entries,
 )
 from xspct_db.metrics.registry import count_backend_error
-from xspct_db.utils import ascii_lower, timer
+from xspct_db.utils import timer
 
 logger = logging.getLogger(__name__)
 
@@ -239,15 +242,12 @@ async def query(
                 uf["effective_username"]: (uf["orig_username"], uf["force_prim_key"]) for uf in user_frags
             }
             frag_value_to_user: dict[str, tuple[str, Any]] = {}
-            folded_inputs: dict[str, set[str]] = {}
-            folded_matches: dict[str, set[str]] = {}
             for uf in user_frags:
                 owner = (uf["orig_username"], uf["force_prim_key"])
                 for value in uf["frag_values"]:
                     frag_value_to_user.setdefault(value, owner)
-                if cfg.get("xspct_db_lowercase_keys", False):
-                    for value in (uf["effective_username"], *uf["frag_values"]):
-                        folded_inputs.setdefault(ascii_lower(value), set()).add(uf["orig_username"])
+            folded_inputs = index_folded_inputs(user_frags, "frag_values")
+            folded_matches: dict[str, set[str]] = {}
 
             for entry in search:
                 # Flatten entry values (LDAP attributes may be lists).
@@ -296,19 +296,11 @@ async def query(
                     if uf["orig_username"] not in user_to_pkey:
                         if uf["effective_username"] in row_values or any(fv in row_values for fv in uf["frag_values"]):
                             user_to_pkey[uf["orig_username"]] = pk
-                if folded_inputs and pk is not None:
-                    for value in row_values:
-                        for username in folded_inputs.get(ascii_lower(value), ()):
-                            folded_matches.setdefault(username, set()).add(pk)
-            for username, candidates in folded_matches.items():
-                if user_to_pkey.get(username) in userdata["users"]:
-                    continue
-                if len(candidates) == 1:
-                    user_to_pkey[username] = next(iter(candidates))
-                else:
-                    count_backend_error(cfg, "ldap", query_name, "query")
-                    logger.error("%s - (%s) - LDAP returned ambiguous case-insensitive matches for %r", s, query_name, username)
-                    error = "500 ambiguous LDAP result"
+                collect_folded_matches(folded_matches, folded_inputs, row_values, pk)
+            for username in apply_folded_matches(folded_matches, user_to_pkey, userdata):
+                count_backend_error(cfg, "ldap", query_name, "query")
+                logger.error("%s - (%s) - LDAP returned several entries that match %r in another case", s, query_name, username)
+                error = "500 ambiguous LDAP result"
             processing_results = False
 
     except (bonsai.errors.LDAPError, bonsai.errors.AuthenticationError, Exception) as exc:

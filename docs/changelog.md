@@ -14,6 +14,10 @@
   is kept
 - The MySQL examples in `example-config.yml` and the configuration guide used `host` and `db`;
   the backend reads `server` and `database`
+- The LDAP and MySQL backends attribute a row that the database matched in another case to the
+  queried address, with or without `xspct_db_lowercase_keys`. Before, such a user was found by the
+  database but silently dropped from the answer. An exact match wins; several rows that differ in
+  case only without an exact match fail the query with `500`
 
 ## 0.10.0 — 2026-12-05
 

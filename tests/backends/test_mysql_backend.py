@@ -411,3 +411,55 @@ async def test_query_multi_address_attribution_alias_in_row():
     # responsibility of the route handler, not the backend.
     assert "alice@mailexample.test" in ud["users"]
     assert "alias@mailexample.test" not in ud["users"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ([{"uid": "Alice@mailexample.test"}], {"alice@mailexample.test": "Alice@mailexample.test"}),
+        (
+            [{"uid": "alice@mailexample.test"}, {"uid": "ALICE@mailexample.test"}],
+            {"alice@mailexample.test": "alice@mailexample.test"},
+        ),
+        ([{"uid": "Alice@mailexample.test"}, {"uid": "ALICE@mailexample.test"}], None),
+    ],
+)
+async def test_query_attributes_rows_matched_in_another_case(rows, expected):
+    """A case-insensitive collation returns the stored spelling; it still belongs to the queried address.
+
+    An exact match wins over a case variant, and several case variants without an exact one are an error.
+    """
+    cfg: dict[str, Any] = {
+        **MYSQL_CFG,
+        "xspct_db_queries": {
+            "mysql_users": {
+                **MYSQL_CFG["xspct_db_queries"]["mysql_users"],
+                "primary_key": "uid",
+                "query": "SELECT uid FROM users WHERE uid=%s",
+                "query_replace": None,
+                "where_params": ["username"],
+            }
+        },
+    }
+    pool, _cursor = _make_pool(rows)
+    mysql_backend._pools["mysql_users"] = pool
+    users = [
+        {
+            "username": "alice@mailexample.test",
+            "address": "alice@mailexample.test",
+            "userpart": "alice",
+            "domain": "mailexample.test",
+        }
+    ]
+
+    with pytest.MonkeyPatch().context() as mp:
+        mp.setitem(sys.modules, "aiomysql", _make_aiomysql_mock())
+        ud, u2p, error = await mysql_backend.query("s", "mysql_users", users, {"users": {}}, {}, cfg)
+
+    if expected is None:
+        assert error == "500 ambiguous MySQL result"
+        assert u2p == {}
+    else:
+        assert error is False
+        assert u2p == expected
+    assert set(ud["users"]) == {row["uid"] for row in rows}

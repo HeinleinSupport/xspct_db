@@ -9,6 +9,8 @@ import logging
 import sys
 from typing import Any
 
+from xspct_db.utils import ascii_lower
+
 logger = logging.getLogger(__name__)
 
 
@@ -172,3 +174,47 @@ def match_attributed_user(
         return match
 
     return None, False
+
+
+def index_folded_inputs(user_frags: list[dict[str, Any]], values_key: str) -> dict[str, set[str]]:
+    """Map the ASCII-lowercase spelling of every queried value to the users that asked for it."""
+    index: dict[str, set[str]] = {}
+    for uf in user_frags:
+        for value in (uf["effective_username"], *uf[values_key]):
+            index.setdefault(ascii_lower(str(value)), set()).add(uf["orig_username"])
+    return index
+
+
+def collect_folded_matches(
+    matches: dict[str, set[str]],
+    index: dict[str, set[str]],
+    row_values: set[str] | frozenset[str],
+    pkey: Any,
+) -> None:
+    """Record which primary keys the rows hold for users whose address matched only in another case.
+
+    The database may match case-insensitively (LDAP matching rules, MySQL collations) and return a row
+    stored in another spelling than the queried address, which the exact attribution cannot assign.
+    """
+    if pkey is None:
+        return
+    for value in row_values:
+        for username in index.get(ascii_lower(value), ()):
+            matches.setdefault(username, set()).add(pkey)
+
+
+def apply_folded_matches(matches: dict[str, set[str]], user_to_pkey: dict[str, Any], userdata: dict[str, Any]) -> list[str]:
+    """Attribute the rows found by :func:`collect_folded_matches` to users the exact match left open.
+
+    A user with exactly one candidate row gets it; a user with several is left unattributed and
+    returned, because the data does not say which of them was meant.
+    """
+    ambiguous: list[str] = []
+    for username, candidates in matches.items():
+        if user_to_pkey.get(username) in userdata["users"]:
+            continue
+        if len(candidates) == 1:
+            user_to_pkey[username] = next(iter(candidates))
+        else:
+            ambiguous.append(username)
+    return ambiguous

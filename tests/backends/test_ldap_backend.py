@@ -375,14 +375,15 @@ async def test_query_attribution_via_frag_values():
 
 
 @pytest.mark.parametrize(
-    ("stored_local", "lowercase", "competing_local"),
-    [("cr", False, None), ("CR", False, None), ("CR", True, None), ("CR", True, "Cr"), ("cr", True, "CR")],
+    ("stored_local", "competing_local"),
+    [("cr", None), ("CR", None), ("CR", "Cr"), ("cr", "CR")],
 )
-async def test_query_multi_address_attribution_alias_in_row(stored_local, lowercase, competing_local):
+async def test_query_multi_address_attribution_alias_in_row(stored_local, competing_local):
     """Both from-address (primary mail) and rcpt-address (alias) map to the same entry.
 
-    LDAP may return stored mixed-case values even when the search used
-    lowercase. In lowercase mode both queries still resolve to the same row.
+    LDAP matches case-insensitively and returns the stored spelling, so rows stored in
+    another case are attributed to the queried address too, unless several rows compete
+    for it and no exact match exists.
     """
     bonsai_mock = _make_bonsai_mock()
     conn = AsyncMock()
@@ -400,7 +401,6 @@ async def test_query_multi_address_attribution_alias_in_row(stored_local, lowerc
 
     cfg = {
         **LDAP_CFG,
-        "xspct_db_lowercase_keys": lowercase,
         "xspct_db_queries": {
             "ldap_users": {
                 **LDAP_CFG["xspct_db_queries"]["ldap_users"],
@@ -441,7 +441,4 @@ async def test_query_multi_address_attribution_alias_in_row(stored_local, lowerc
 
     assert error is False
     pkey = f"{stored_local}@mailexample.test"
-    if stored_local == "cr" or lowercase:
-        assert u2p == {"cr@mailexample.test": pkey, "cr-alias@mailexample.test": pkey}
-    else:
-        assert u2p == {}
+    assert u2p == {"cr@mailexample.test": pkey, "cr-alias@mailexample.test": pkey}
