@@ -210,9 +210,11 @@ def run(config_path: str) -> None:
     if yaml_data:
         logger.info("default yaml entries found: %s (type: %s)", len(yaml_data), type(yaml_data))
 
+    # uvloop.run() creates the uvloop loop itself; asyncio.set_event_loop_policy() is
+    # deprecated since Python 3.14 and removed in 3.16.
+    run_loop = uvloop.run if uvloop is not None else asyncio.run
     if uvloop is not None:
-        asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
-        logger.info("uvloop event loop policy active")
+        logger.info("uvloop event loop active")
 
     try:
         import msgpack as _msgpack  # noqa: F401
@@ -254,7 +256,7 @@ def run(config_path: str) -> None:
             await runner.cleanup()
 
     try:
-        asyncio.run(_run())
+        run_loop(_run())
     except KeyboardInterrupt:
         pass
     except Exception as exc:
