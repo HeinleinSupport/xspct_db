@@ -64,7 +64,7 @@ def setup_metrics(app: web.Application, registry: Any = None) -> None:
         )
 
     from .handlers import metrics_handler
-    from .loop_lag import start_loop_lag_task, stop_loop_lag_task
+    from .loop_lag import loop_lag_ctx
     from .middleware import make_metrics_middleware
     from .registry import gauge, histogram, register_event_counters, register_stats_collector
 
@@ -111,5 +111,4 @@ def setup_metrics(app: web.Application, registry: Any = None) -> None:
     app.router.add_get("/metrics/", handler)
 
     # Loop-lag background task.
-    app.on_startup.append(partial(start_loop_lag_task, registry=registry))
-    app.on_cleanup.append(stop_loop_lag_task)
+    app.cleanup_ctx.append(partial(loop_lag_ctx, registry=registry))

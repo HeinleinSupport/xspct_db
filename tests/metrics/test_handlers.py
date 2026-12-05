@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from aiohttp import BasicAuth, web
+from aiohttp import encode_basic_auth, web
 from aiohttp.test_utils import TestClient, TestServer
 from prometheus_client import CollectorRegistry
 
@@ -133,8 +133,8 @@ async def test_metrics_handler_authorized_with_basic_auth(base_cfg: dict[str, An
     base_cfg["xspct_db_metrics_auth"] = {"basic_auth_users": {"monitor": "s3cret"}}
     app = _make_metrics_app(base_cfg, reg)
     async with TestClient(TestServer(app)) as c:
-        assert (await c.get("/metrics", auth=BasicAuth("monitor", "s3cret"))).status == 200
-        assert (await c.get("/metrics", auth=BasicAuth("monitor", "wrong"))).status == 401
+        assert (await c.get("/metrics", headers={"Authorization": encode_basic_auth("monitor", "s3cret")})).status == 200
+        assert (await c.get("/metrics", headers={"Authorization": encode_basic_auth("monitor", "wrong")})).status == 401
 
 
 async def test_metrics_cache_is_not_served_to_unauthenticated_clients(base_cfg: dict[str, Any], reg: CollectorRegistry):

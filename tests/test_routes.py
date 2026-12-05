@@ -10,7 +10,7 @@ import json
 from typing import Any
 
 import pytest
-from aiohttp import BasicAuth
+from aiohttp import encode_basic_auth
 from multidict import CIMultiDict
 
 from xspct_db import cache as xcache
@@ -96,8 +96,8 @@ async def test_malformed_metrics_credentials_from_yaml_keep_the_endpoint_closed(
 
     assert (await client.get("/metrics")).status == 401
     assert (await client.get("/metrics", headers={"X-Api-Key": "12345"})).status == 401
-    assert (await client.get("/metrics", auth=BasicAuth("monitor", "None"))).status == 401
-    assert (await client.get("/metrics", auth=BasicAuth("7", "secret"))).status == 401
+    assert (await client.get("/metrics", headers={"Authorization": encode_basic_auth("monitor", "None")})).status == 401
+    assert (await client.get("/metrics", headers={"Authorization": encode_basic_auth("7", "secret")})).status == 401
 
 
 async def test_metrics_requires_authentication(base_cfg, aiohttp_client):

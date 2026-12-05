@@ -9,6 +9,8 @@ import asyncio
 import logging
 import time
 
+import pytest
+from aiohttp import web
 from prometheus_client import CollectorRegistry
 
 from xspct_db.metrics.registry import gauge
@@ -44,21 +46,18 @@ async def test_lag_gauge_is_updated():
 
 
 async def test_cleanup_cancels_task():
-    """stop_loop_lag_task cancels the task without leaving a CancelledError."""
-    # Use a fresh app-like dict to avoid importing setup_metrics.
-    from xspct_db.metrics.loop_lag import start_loop_lag_task, stop_loop_lag_task
+    """Leaving loop_lag_ctx cancels the task without leaving a CancelledError."""
+    from xspct_db.metrics.loop_lag import loop_lag_ctx
 
-    class _FakeApp(dict):
-        pass
-
-    fake_app = _FakeApp()
-    await start_loop_lag_task(fake_app)  # type: ignore[arg-type]
-    task = fake_app["_loop_lag_task"]
+    before = asyncio.all_tasks()
+    ctx = loop_lag_ctx(web.Application(), registry=CollectorRegistry())
+    await ctx.__anext__()
+    (task,) = asyncio.all_tasks() - before
     assert not task.done()
 
-    await stop_loop_lag_task(fake_app)  # type: ignore[arg-type]
-    assert task.done()
-    assert "_loop_lag_task" not in fake_app
+    with pytest.raises(StopAsyncIteration):
+        await ctx.__anext__()
+    assert task.cancelled()
 
 
 async def test_high_lag_emits_warning(caplog):

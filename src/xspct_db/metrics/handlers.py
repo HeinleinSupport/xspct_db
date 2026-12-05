@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import weakref
 from typing import Any
 
 from aiohttp import web
@@ -12,6 +13,11 @@ from cachetools import TTLCache
 
 from ..auth import verify_metrics_auth
 from ..utils import generate_session_id
+
+# Per-app response cache.  Kept outside the app mapping because aiohttp deprecates
+# changing the state of an application once it has started; the weak keys keep
+# test apps from leaking (and from sharing a cache with each other).
+_response_caches: weakref.WeakKeyDictionary[web.Application, TTLCache] = weakref.WeakKeyDictionary()
 
 
 async def metrics_handler(request: web.Request, *, registry: Any = None) -> web.Response:
@@ -32,11 +38,10 @@ async def metrics_handler(request: web.Request, *, registry: Any = None) -> web.
 
     ttl = int(cfg.get("xspct_db_metrics_cache_ttl", 5))
 
-    # Per-app cache stored in app context to avoid cross-test contamination.
-    cache: TTLCache | None = request.app.get("_metrics_cache")
+    cache = _response_caches.get(request.app)
     if cache is None or cache.ttl != ttl:
         cache = TTLCache(maxsize=1, ttl=ttl)
-        request.app["_metrics_cache"] = cache
+        _response_caches[request.app] = cache
 
     body: bytes | None = cache.get("latest")
     if body is None:
