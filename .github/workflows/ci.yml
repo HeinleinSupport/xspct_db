@@ -195,8 +195,12 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends $LDAP_BUILD_DEPS
 
-      - name: Install project with all extras
-        run: pip install -e ".[all,dev]"
+      # Only the runtime extras and the test runner, not the full [dev] extra:
+      # its tooling (cyclonedx-bom -> lxml, ruff, pyrefly, reuse) often has no
+      # wheels for new Pythons yet and is not needed to run the tests.
+      # Keep this list in step with the test packages in [dev].
+      - name: Install project with all extras and test dependencies
+        run: pip install -e ".[all]" pytest pytest-asyncio pytest-aiohttp pytest-cov aioresponses fakeredis
 
       - name: Run tests
         run: pytest
