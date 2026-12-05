@@ -50,6 +50,9 @@
 - The Rspamd consistency check follows Lua's `+tag` and `@domain` fallback order. It refuses
   responses that could associate a matched address with a different user than the service used
 
+### Security
+- Require patched `aiohttp`, `multidict` and optional `msgpack` versions on supported Python runtimes
+
 ## 0.9.1 — 2026-12-04
 
 ### Added

@@ -32,10 +32,11 @@ classifiers = [
 ]
 
 dependencies = [
-  "aiohttp>=3.9",
+  "aiohttp>=3.14.4",
   "PyYAML>=6.0",
   "aiohttp-pydantic>=2.6,<3.0",
   "cachetools>=5.0",
+  "multidict>=6.9.1",
 ]
 
 [project.optional-dependencies]
@@ -49,7 +50,7 @@ redis = [
   "redis>=5.0",
 ]
 msgpack = [
-  "msgpack>=1.0",
+  "msgpack>=1.2.3",
 ]
 uvloop = [
   "uvloop>=0.19",
@@ -61,7 +62,7 @@ all = [
   "bonsai>=1.5",
   "aiomysql>=0.2",
   "redis>=5.0",
-  "msgpack>=1.0",
+  "msgpack>=1.2.3",
   "uvloop>=0.19",
   "prometheus-client>=0.19",
 ]
