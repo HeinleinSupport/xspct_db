@@ -226,7 +226,7 @@ def run(config_path: str) -> None:
 
     async def _run() -> None:
         app = create_app(config)
-        runner = web.AppRunner(app, backlog=int(config["xspct_db_listen_backlog"]))
+        runner = web.AppRunner(app)
         await runner.setup()
 
         ssl_ctx: ssl.SSLContext | None = None
@@ -243,7 +243,7 @@ def run(config_path: str) -> None:
             addrs = [addrs]
         port = int(config["xspct_db_listen_port"])
         for addr in addrs:
-            site = web.TCPSite(runner, addr, port, ssl_context=ssl_ctx)
+            site = web.TCPSite(runner, addr, port, ssl_context=ssl_ctx, backlog=int(config["xspct_db_listen_backlog"]))
             await site.start()
             logger.info("Listening on %s:%d  TLS: %s", addr, port, ssl_ctx is not None)
 

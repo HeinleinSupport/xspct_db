@@ -10,6 +10,13 @@
 ### Fixed
 - The service starts with uvloop on Python 3.16: it runs the event loop with `uvloop.run()` instead of
   `asyncio.set_event_loop_policy()`, which is deprecated since Python 3.14 and removed in 3.16
+- `xspct_db_listen_backlog` takes effect. It was passed to the request handler, where aiohttp ignored
+  it with a warning at every start, so the listening socket always used aiohttp's default of 128. The
+  configured value (default 256) is now used for the listening sockets
+
+### Fixed
+- The service starts with uvloop on Python 3.16: it runs the event loop with `uvloop.run()` instead of
+  `asyncio.set_event_loop_policy()`, which is deprecated since Python 3.14 and removed in 3.16
 
 ## 0.10.1 — 2026-12-05
 

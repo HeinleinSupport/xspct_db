@@ -97,3 +97,4 @@ def test_installed_service_serves_requests_without_deprecation_warnings(tmp_path
             output, _ = process.communicate()
     assert "uvloop event loop active" in output
     assert "DeprecationWarning" not in output
+    assert "WARNING" not in output, output
