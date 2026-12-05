@@ -12,6 +12,8 @@
   configuration without this undocumented key never created the LDAP and MySQL connection pools and
   every lookup failed with `500 ... pool not initialised`. An explicit entry, including `false`,
   is kept
+- The MySQL examples in `example-config.yml` and the configuration guide used `host` and `db`;
+  the backend reads `server` and `database`
 
 ## 0.10.0 — 2026-12-05
 

@@ -448,11 +448,11 @@ xspct_db_ldap_pool_maxconn: 20
 xspct_db_queries:
   mysql_users:
     db_type: mysql
-    host: 127.0.0.1
+    server: 127.0.0.1
     port: 3306
     user: xspct
     password: secret
-    db: maildb
+    database: maildb
     query: "SELECT mail, uid FROM users WHERE mail = %s"
     primary_key: mail
     pool_minconn: 1
@@ -726,11 +726,11 @@ xspct_db_queries:
   # Backend 2 – MySQL policy database (quota attributes)
   mysql_policy:
     db_type: mysql
-    host: 127.0.0.1
+    server: 127.0.0.1
     port: 3306
     user: xspct
     password: secret
-    db: maildb
+    database: maildb
     query: "SELECT mail, quota, active FROM users WHERE mail = '{MAIL}'"
     query_replace:
       "{MAIL}": username
@@ -848,11 +848,11 @@ xspct_db_queries:
   # Step 1 – per-user row; includes a domain FK column
   mysql_users:
     db_type: mysql
-    host: 127.0.0.1
+    server: 127.0.0.1
     port: 3306
     user: xspct
     password: secret
-    db: maildb
+    database: maildb
     query: "SELECT mail, uid, domain FROM users WHERE mail = '{MAIL}'"
     query_replace:
       "{MAIL}": username
@@ -863,11 +863,11 @@ xspct_db_queries:
   # Step 2 – per-domain row; keyed on the domain name from step 1
   mysql_domains:
     db_type: mysql
-    host: 127.0.0.1
+    server: 127.0.0.1
     port: 3306
     user: xspct
     password: secret
-    db: maildb
+    database: maildb
     query: "SELECT domain, quota_default, reject_score FROM domains WHERE domain = '{DOMAIN}'"
     query_replace:
       "{DOMAIN}": username

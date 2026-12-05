@@ -217,11 +217,11 @@ xspct_db_queries:
   # Requires:  pip install "xspct_db[mysql]"
   #users_mysql:
   #  db_type: mysql
-  #  host: 127.0.0.1
+  #  server: 127.0.0.1
   #  port: 3306
   #  user: xspct
   #  password: secret
-  #  db: maildb
+  #  database: maildb
   #  query: "SELECT mail, uid, aliases FROM users WHERE mail = %s OR aliases LIKE %s"
   #  primary_key: mail
   #  attr_list: [mail, uid, aliases]
