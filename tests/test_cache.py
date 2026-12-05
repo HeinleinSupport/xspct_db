@@ -124,29 +124,29 @@ def test_reset_errors_noop_when_zero(redis_cfg):
 
 
 async def test_get_object_returns_none_when_disabled(disabled_cfg):
-    result = await cache.get_object("s", "user@mailexample.de", disabled_cfg)
+    result = await cache.get_object("s", "user@mailexample.test", disabled_cfg)
     assert result is None
 
 
 async def test_get_object_cache_miss(fake_redis, redis_cfg):
-    result = await cache.get_object("s", "nobody@mailexample.de", redis_cfg)
+    result = await cache.get_object("s", "nobody@mailexample.test", redis_cfg)
     assert result is None
 
 
 async def test_get_object_alias_hit(fake_redis, redis_cfg):
     """Returns the user dict when alias → user key → object are cached."""
-    await fake_redis.set("xspct_db_alias_alice@mailexample.de", "alice@mailexample.de")
-    await fake_redis.set("xspct_db_user_alice@mailexample.de", '{"mail": ["alice@mailexample.de"], "uid": ["alice"]}')
+    await fake_redis.set("xspct_db_alias_alice@mailexample.test", "alice@mailexample.test")
+    await fake_redis.set("xspct_db_user_alice@mailexample.test", '{"mail": ["alice@mailexample.test"], "uid": ["alice"]}')
 
-    result = await cache.get_object("s", "alice@mailexample.de", redis_cfg)
-    assert result == {"mail": ["alice@mailexample.de"], "uid": ["alice"]}
+    result = await cache.get_object("s", "alice@mailexample.test", redis_cfg)
+    assert result == {"mail": ["alice@mailexample.test"], "uid": ["alice"]}
 
 
 async def test_get_object_negative_cache_hit(fake_redis, redis_cfg):
     """Returns False when the user is in the negative cache."""
-    await fake_redis.set("xspct_db_neg_ghost@mailexample.de", "1")
+    await fake_redis.set("xspct_db_neg_ghost@mailexample.test", "1")
 
-    result = await cache.get_object("s", "ghost@mailexample.de", redis_cfg)
+    result = await cache.get_object("s", "ghost@mailexample.test", redis_cfg)
     assert result is False
 
 
@@ -158,19 +158,19 @@ async def test_get_object_negative_cache_hit(fake_redis, redis_cfg):
 async def test_set_cache_stores_user_and_aliases(fake_redis, redis_cfg):
     userdata = {
         "users": {
-            "alice@mailexample.de": {
-                "mail": ["alice@mailexample.de"],
+            "alice@mailexample.test": {
+                "mail": ["alice@mailexample.test"],
                 "uid": ["alice"],
-                "aliases": ["a@mailexample.de"],
+                "aliases": ["a@mailexample.test"],
             }
         }
     }
-    user_to_pkey = {"alice@mailexample.de": "alice@mailexample.de"}
+    user_to_pkey = {"alice@mailexample.test": "alice@mailexample.test"}
     await cache.set_cache("s", userdata, user_to_pkey, redis_cfg)
 
-    assert await fake_redis.get("xspct_db_user_alice@mailexample.de") is not None
-    assert await fake_redis.get("xspct_db_alias_a@mailexample.de") == "alice@mailexample.de"
-    assert await fake_redis.get("xspct_db_alias_alice@mailexample.de") == "alice@mailexample.de"
+    assert await fake_redis.get("xspct_db_user_alice@mailexample.test") is not None
+    assert await fake_redis.get("xspct_db_alias_a@mailexample.test") == "alice@mailexample.test"
+    assert await fake_redis.get("xspct_db_alias_alice@mailexample.test") == "alice@mailexample.test"
 
 
 async def test_set_cache_noop_when_disabled(disabled_cfg):
@@ -185,10 +185,10 @@ async def test_set_cache_noop_when_disabled(disabled_cfg):
 
 
 async def test_set_negative_cache_marks_absent_users(fake_redis, redis_cfg):
-    await cache.set_negative_cache("s", ["ghost@mailexample.de", "void@mailexample.de"], redis_cfg)
+    await cache.set_negative_cache("s", ["ghost@mailexample.test", "void@mailexample.test"], redis_cfg)
 
-    assert await fake_redis.get("xspct_db_neg_ghost@mailexample.de") == "1"
-    assert await fake_redis.get("xspct_db_neg_void@mailexample.de") == "1"
+    assert await fake_redis.get("xspct_db_neg_ghost@mailexample.test") == "1"
+    assert await fake_redis.get("xspct_db_neg_void@mailexample.test") == "1"
 
 
 async def test_set_negative_cache_noop_for_empty_list(fake_redis, redis_cfg):
@@ -199,7 +199,7 @@ async def test_set_negative_cache_noop_for_empty_list(fake_redis, redis_cfg):
 
 
 async def test_set_negative_cache_noop_when_disabled(disabled_cfg):
-    await cache.set_negative_cache("s", ["u@mailexample.de"], disabled_cfg)
+    await cache.set_negative_cache("s", ["u@mailexample.test"], disabled_cfg)
 
 
 # ---------------------------------------------------------------------------
@@ -232,10 +232,10 @@ def local_only_cfg() -> dict[str, Any]:
 async def test_local_cache_hit_bypasses_redis(redis_cfg):
     """L1 hit returns the user object without any Redis I/O."""
     cache._init_local_caches(redis_cfg)
-    cache._local_users["alice@mailexample.de"] = {"uid": ["alice"]}
-    cache._local_aliases["alice@mailexample.de"] = "alice@mailexample.de"
+    cache._local_users["alice@mailexample.test"] = {"uid": ["alice"]}
+    cache._local_aliases["alice@mailexample.test"] = "alice@mailexample.test"
 
-    result = await cache.get_object("s", "alice@mailexample.de", redis_cfg)
+    result = await cache.get_object("s", "alice@mailexample.test", redis_cfg)
     assert result == {"uid": ["alice"]}
     # No Redis connection was needed.
     assert cache.connection is None
@@ -243,10 +243,10 @@ async def test_local_cache_hit_bypasses_redis(redis_cfg):
 
 async def test_get_object_with_source_reports_local_hit(redis_cfg):
     cache._init_local_caches(redis_cfg)
-    cache._local_users["alice@mailexample.de"] = {"uid": ["alice"]}
-    cache._local_aliases["alice@mailexample.de"] = "alice@mailexample.de"
+    cache._local_users["alice@mailexample.test"] = {"uid": ["alice"]}
+    cache._local_aliases["alice@mailexample.test"] = "alice@mailexample.test"
 
-    result, source, _canonical = await cache.get_object_with_source("s", "alice@mailexample.de", redis_cfg)
+    result, source, _canonical = await cache.get_object_with_source("s", "alice@mailexample.test", redis_cfg)
     assert result == {"uid": ["alice"]}
     assert source == "local"
 
@@ -254,46 +254,46 @@ async def test_get_object_with_source_reports_local_hit(redis_cfg):
 async def test_local_cache_negative_hit_bypasses_redis(redis_cfg):
     """L1 negative hit returns False without any Redis I/O."""
     cache._init_local_caches(redis_cfg)
-    cache._local_negative["ghost@mailexample.de"] = True
+    cache._local_negative["ghost@mailexample.test"] = True
 
-    result = await cache.get_object("s", "ghost@mailexample.de", redis_cfg)
+    result = await cache.get_object("s", "ghost@mailexample.test", redis_cfg)
     assert result is False
     assert cache.connection is None
 
 
 async def test_local_cache_miss_falls_through_to_redis(fake_redis, redis_cfg):
     """L1 miss → L2 hit backfills L1 and returns the user object."""
-    await fake_redis.set("xspct_db_alias_alice@mailexample.de", "alice@mailexample.de")
+    await fake_redis.set("xspct_db_alias_alice@mailexample.test", "alice@mailexample.test")
     await fake_redis.set(
-        "xspct_db_user_alice@mailexample.de",
-        '{"uid": ["alice"], "mail": ["alice@mailexample.de"]}',
+        "xspct_db_user_alice@mailexample.test",
+        '{"uid": ["alice"], "mail": ["alice@mailexample.test"]}',
     )
 
-    result = await cache.get_object("s", "alice@mailexample.de", redis_cfg)
-    assert result == {"uid": ["alice"], "mail": ["alice@mailexample.de"]}
+    result = await cache.get_object("s", "alice@mailexample.test", redis_cfg)
+    assert result == {"uid": ["alice"], "mail": ["alice@mailexample.test"]}
 
     # L1 must have been backfilled.
     assert cache._local_aliases is not None
-    assert cache._local_aliases.get("alice@mailexample.de") == "alice@mailexample.de"
+    assert cache._local_aliases.get("alice@mailexample.test") == "alice@mailexample.test"
     assert cache._local_users is not None
-    assert cache._local_users.get("alice@mailexample.de") is not None
+    assert cache._local_users.get("alice@mailexample.test") is not None
 
 
 async def test_local_cache_negative_miss_falls_through_to_redis(fake_redis, redis_cfg):
     """L1 negative miss → L2 negative hit backfills L1 and returns False."""
-    await fake_redis.set("xspct_db_neg_ghost@mailexample.de", "1")
+    await fake_redis.set("xspct_db_neg_ghost@mailexample.test", "1")
 
-    result = await cache.get_object("s", "ghost@mailexample.de", redis_cfg)
+    result = await cache.get_object("s", "ghost@mailexample.test", redis_cfg)
     assert result is False
 
     assert cache._local_negative is not None
-    assert "ghost@mailexample.de" in cache._local_negative
+    assert "ghost@mailexample.test" in cache._local_negative
 
 
 async def test_get_object_with_source_reports_redis_negative_hit(fake_redis, redis_cfg):
-    await fake_redis.set("xspct_db_neg_ghost@mailexample.de", "1")
+    await fake_redis.set("xspct_db_neg_ghost@mailexample.test", "1")
 
-    result, source, _canonical = await cache.get_object_with_source("s", "ghost@mailexample.de", redis_cfg)
+    result, source, _canonical = await cache.get_object_with_source("s", "ghost@mailexample.test", redis_cfg)
     assert result is False
     assert source == "redis-negative"
 
@@ -302,68 +302,68 @@ async def test_set_cache_populates_l1_and_redis(fake_redis, redis_cfg):
     """set_cache() writes to both L1 and Redis."""
     userdata = {
         "users": {
-            "alice@mailexample.de": {
+            "alice@mailexample.test": {
                 "uid": ["alice"],
-                "mail": ["alice@mailexample.de"],
-                "aliases": ["a@mailexample.de"],
+                "mail": ["alice@mailexample.test"],
+                "aliases": ["a@mailexample.test"],
             }
         }
     }
-    user_to_pkey = {"alice@mailexample.de": "alice@mailexample.de"}
+    user_to_pkey = {"alice@mailexample.test": "alice@mailexample.test"}
     await cache.set_cache("s", userdata, user_to_pkey, redis_cfg)
 
     # L2 (Redis)
-    assert await fake_redis.get("xspct_db_user_alice@mailexample.de") is not None
-    assert await fake_redis.get("xspct_db_alias_a@mailexample.de") == "alice@mailexample.de"
+    assert await fake_redis.get("xspct_db_user_alice@mailexample.test") is not None
+    assert await fake_redis.get("xspct_db_alias_a@mailexample.test") == "alice@mailexample.test"
 
     # L1
     assert cache._local_users is not None
-    assert cache._local_users.get("alice@mailexample.de") is not None
+    assert cache._local_users.get("alice@mailexample.test") is not None
     assert cache._local_aliases is not None
-    assert cache._local_aliases.get("a@mailexample.de") == "alice@mailexample.de"
-    assert cache._local_aliases.get("alice@mailexample.de") == "alice@mailexample.de"
+    assert cache._local_aliases.get("a@mailexample.test") == "alice@mailexample.test"
+    assert cache._local_aliases.get("alice@mailexample.test") == "alice@mailexample.test"
 
 
 async def test_set_negative_cache_populates_l1_and_redis(fake_redis, redis_cfg):
     """set_negative_cache() writes to both L1 and Redis."""
-    await cache.set_negative_cache("s", ["ghost@mailexample.de"], redis_cfg)
+    await cache.set_negative_cache("s", ["ghost@mailexample.test"], redis_cfg)
 
-    assert await fake_redis.get("xspct_db_neg_ghost@mailexample.de") == "1"
+    assert await fake_redis.get("xspct_db_neg_ghost@mailexample.test") == "1"
     assert cache._local_negative is not None
-    assert "ghost@mailexample.de" in cache._local_negative
+    assert "ghost@mailexample.test" in cache._local_negative
 
 
 async def test_local_cache_works_without_redis(local_only_cfg):
     """L1 serves hits and stores misses when Redis is disabled (connection is None)."""
     userdata = {
         "users": {
-            "bob@mailexample.de": {
+            "bob@mailexample.test": {
                 "uid": ["bob"],
-                "mail": ["bob@mailexample.de"],
+                "mail": ["bob@mailexample.test"],
                 "aliases": [],
             }
         }
     }
-    user_to_pkey = {"bob@mailexample.de": "bob@mailexample.de"}
+    user_to_pkey = {"bob@mailexample.test": "bob@mailexample.test"}
 
     await cache.set_cache("s", userdata, user_to_pkey, local_only_cfg)
 
-    result = await cache.get_object("s", "bob@mailexample.de", local_only_cfg)
-    assert result == {"uid": ["bob"], "mail": ["bob@mailexample.de"], "aliases": []}
+    result = await cache.get_object("s", "bob@mailexample.test", local_only_cfg)
+    assert result == {"uid": ["bob"], "mail": ["bob@mailexample.test"], "aliases": []}
     assert cache.connection is None
 
 
 async def test_local_cache_negative_without_redis(local_only_cfg):
     """set_negative_cache() writes to L1 and get_object() reads from L1 without Redis."""
-    await cache.set_negative_cache("s", ["nobody@mailexample.de"], local_only_cfg)
-    result = await cache.get_object("s", "nobody@mailexample.de", local_only_cfg)
+    await cache.set_negative_cache("s", ["nobody@mailexample.test"], local_only_cfg)
+    result = await cache.get_object("s", "nobody@mailexample.test", local_only_cfg)
     assert result is False
     assert cache.connection is None
 
 
 async def test_local_cache_disabled_falls_through(disabled_cfg):
     """When L1 is explicitly disabled and Redis is disabled, get_object() returns None."""
-    result = await cache.get_object("s", "alice@mailexample.de", disabled_cfg)
+    result = await cache.get_object("s", "alice@mailexample.test", disabled_cfg)
     assert result is None
 
 
@@ -402,15 +402,15 @@ def response_cache_disabled_cfg() -> dict[str, Any]:
 
 def test_response_cache_miss(response_cache_cfg):
     """get_response() returns None on a cold cache."""
-    key = ("query-json", frozenset(["alice@mailexample.de"]))
+    key = ("query-json", frozenset(["alice@mailexample.test"]))
     result = cache.get_response(key, response_cache_cfg)
     assert result is None
 
 
 def test_response_cache_hit(response_cache_cfg):
     """set_response() then get_response() returns the stored bytes."""
-    key = ("query-json", frozenset(["alice@mailexample.de"]))
-    body = b'{"users": {"alice@mailexample.de": {}}}'
+    key = ("query-json", frozenset(["alice@mailexample.test"]))
+    body = b'{"users": {"alice@mailexample.test": {}}}'
     cache.set_response(key, body, response_cache_cfg)
     assert cache.get_response(key, response_cache_cfg) == body
 
@@ -418,8 +418,8 @@ def test_response_cache_hit(response_cache_cfg):
 def test_response_cache_key_order_independent(response_cache_cfg):
     """Different ordering of users produces the same frozenset key → same hit."""
     body = b'{"users": {}}'
-    key1 = ("query-json", frozenset(["alice@mailexample.de", "bob@mailexample.de"]))
-    key2 = ("query-json", frozenset(["bob@mailexample.de", "alice@mailexample.de"]))
+    key1 = ("query-json", frozenset(["alice@mailexample.test", "bob@mailexample.test"]))
+    key2 = ("query-json", frozenset(["bob@mailexample.test", "alice@mailexample.test"]))
     cache.set_response(key1, body, response_cache_cfg)
     assert cache.get_response(key2, response_cache_cfg) == body
 
@@ -428,8 +428,8 @@ def test_response_cache_different_endpoints(response_cache_cfg):
     """query-json and rspamd-settings keys do not collide."""
     body_qj = b'{"users": {}}'
     body_rs = b'{"actions": {}}'
-    key_qj = ("query-json", frozenset(["alice@mailexample.de"]))
-    key_rs = ("rspamd-settings", "alice@mailexample.de", frozenset(["bob@mailexample.de"]), None, None, None)
+    key_qj = ("query-json", frozenset(["alice@mailexample.test"]))
+    key_rs = ("rspamd-settings", "alice@mailexample.test", frozenset(["bob@mailexample.test"]), None, None, None)
     cache.set_response(key_qj, body_qj, response_cache_cfg)
     cache.set_response(key_rs, body_rs, response_cache_cfg)
     assert cache.get_response(key_qj, response_cache_cfg) == body_qj
@@ -438,6 +438,6 @@ def test_response_cache_different_endpoints(response_cache_cfg):
 
 def test_response_cache_disabled(response_cache_disabled_cfg):
     """get_response() returns None when the response cache is disabled."""
-    key = ("query-json", frozenset(["alice@mailexample.de"]))
+    key = ("query-json", frozenset(["alice@mailexample.test"]))
     cache.set_response(key, b"data", response_cache_disabled_cfg)
     assert cache.get_response(key, response_cache_disabled_cfg) is None

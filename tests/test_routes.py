@@ -40,8 +40,8 @@ async def test_metrics_key_does_not_open_the_query_api(base_cfg, aiohttp_client)
     client = await aiohttp_client(create_app(base_cfg))
     metrics_key = {"X-Api-Key": "metrics-key"}
     assert (await client.get("/metrics", headers=metrics_key)).status == 200
-    assert (await client.get("/v1/query/alice@mailexample.de", headers=metrics_key)).status == 401
-    resp = await client.post("/v1/query-json", json={"users": ["alice@mailexample.de"]}, headers=metrics_key)
+    assert (await client.get("/v1/query/alice@mailexample.test", headers=metrics_key)).status == 401
+    resp = await client.post("/v1/query-json", json={"users": ["alice@mailexample.test"]}, headers=metrics_key)
     assert resp.status == 401
 
 
@@ -121,17 +121,17 @@ async def test_metrics_requires_authentication(base_cfg, aiohttp_client):
 
 
 async def test_query_missing_api_key(app_client):
-    resp = await app_client.get("/v1/query/user@mailexample.de")
+    resp = await app_client.get("/v1/query/user@mailexample.test")
     assert resp.status == 401
 
 
 async def test_query_wrong_api_key(app_client):
-    resp = await app_client.get("/v1/query/user@mailexample.de", headers={"X-Api-Key": "wrong"})
+    resp = await app_client.get("/v1/query/user@mailexample.test", headers={"X-Api-Key": "wrong"})
     assert resp.status == 401
 
 
 async def test_query_dummy_backend(app_client):
-    resp = await app_client.get("/v1/query/user@mailexample.de", headers={"X-Api-Key": "test-key"})
+    resp = await app_client.get("/v1/query/user@mailexample.test", headers={"X-Api-Key": "test-key"})
     assert resp.status == 200
     data = json.loads(await resp.text())
     assert "users" in data
@@ -143,14 +143,14 @@ async def test_query_dummy_backend(app_client):
 
 
 async def test_query_yaml_known_user(yaml_app_client):
-    resp = await yaml_app_client.get("/v1/query/alice@mailexample.de", headers={"X-Api-Key": "test-key"})
+    resp = await yaml_app_client.get("/v1/query/alice@mailexample.test", headers={"X-Api-Key": "test-key"})
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert "alice@mailexample.de" in data["users"] or any("alice" in str(v) for v in data["users"].values())
+    assert "alice@mailexample.test" in data["users"] or any("alice" in str(v) for v in data["users"].values())
 
 
 async def test_query_yaml_unknown_user_returns_empty(yaml_app_client):
-    resp = await yaml_app_client.get("/v1/query/nobody@mailexample.de", headers={"X-Api-Key": "test-key"})
+    resp = await yaml_app_client.get("/v1/query/nobody@mailexample.test", headers={"X-Api-Key": "test-key"})
     assert resp.status == 200
     data = json.loads(await resp.text())
     assert data["users"] == {}
@@ -158,7 +158,7 @@ async def test_query_yaml_unknown_user_returns_empty(yaml_app_client):
 
 async def test_query_alias_lookup(yaml_app_client):
     """Query by alias should resolve to the canonical user."""
-    resp = await yaml_app_client.get("/v1/query/a@mailexample.de", headers={"X-Api-Key": "test-key"})
+    resp = await yaml_app_client.get("/v1/query/a@mailexample.test", headers={"X-Api-Key": "test-key"})
     assert resp.status == 200
 
 
@@ -207,8 +207,8 @@ async def test_rspamd_settings_with_body(yaml_app_client):
         data=json.dumps(
             {
                 "uid": "abc123",
-                "from": "alice@mailexample.de",
-                "rcpts": ["nobody@mailexample.de"],
+                "from": "alice@mailexample.test",
+                "rcpts": ["nobody@mailexample.test"],
             }
         ),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
@@ -228,8 +228,8 @@ async def test_rspamd_settings_deduplication(yaml_app_client):
         "/v1/rspamd-settings",
         data=json.dumps(
             {
-                "from": "alice@mailexample.de",
-                "rcpts": ["alice@mailexample.de", "nobody@mailexample.de"],
+                "from": "alice@mailexample.test",
+                "rcpts": ["alice@mailexample.test", "nobody@mailexample.test"],
             }
         ),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
@@ -245,7 +245,7 @@ async def test_query_json_python_repr_body_returns_400(app_client):
     """Python-literal bodies are rejected; only JSON/msgpack are accepted."""
     resp = await app_client.post(
         "/v1/query-json",
-        data="{'users': ['alice@mailexample.de']}",
+        data="{'users': ['alice@mailexample.test']}",
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 400
@@ -270,7 +270,7 @@ async def test_query_json_response_cache_hit(response_cache_app_client):
     """Second identical POST /v1/query-json is served from the response cache."""
     from xspct_db import stats as xstats
 
-    payload = json.dumps({"users": ["alice@mailexample.de"]})
+    payload = json.dumps({"users": ["alice@mailexample.test"]})
     headers = {"Content-Type": "application/json", "X-Api-Key": "test-key"}
 
     resp1 = await response_cache_app_client.post("/v1/query-json", data=payload, headers=headers)
@@ -312,7 +312,7 @@ async def broken_client(base_cfg, aiohttp_client):
 
 
 async def test_rspamd_settings_backend_down_is_a_503_and_not_cached(broken_client):
-    payload = json.dumps({"from": "alice@mailexample.de", "rcpts": ["bob@mailexample.de"]})
+    payload = json.dumps({"from": "alice@mailexample.test", "rcpts": ["bob@mailexample.test"]})
     for _ in range(2):
         resp = await broken_client.post("/v1/rspamd-settings", data=payload, headers=HEADERS)
         assert resp.status == 503
@@ -322,7 +322,7 @@ async def test_rspamd_settings_backend_down_is_a_503_and_not_cached(broken_clien
 
 
 async def test_rspamd_settings_partial_failure_reports_settings_error_and_is_not_cached(failing_client):
-    payload = json.dumps({"from": "alice@mailexample.de", "rcpts": ["alice@mailexample.de"]})
+    payload = json.dumps({"from": "alice@mailexample.test", "rcpts": ["alice@mailexample.test"]})
     for _ in range(2):
         resp = await failing_client.post("/v1/rspamd-settings", data=payload, headers=HEADERS)
         assert resp.status == 200
@@ -336,7 +336,7 @@ async def test_rspamd_settings_partial_failure_reports_settings_error_and_is_not
 
 async def test_rspamd_settings_success_has_no_settings_error(yaml_app_client):
     resp = await yaml_app_client.post(
-        "/v1/rspamd-settings", data=json.dumps({"rcpts": ["alice@mailexample.de"]}), headers=HEADERS
+        "/v1/rspamd-settings", data=json.dumps({"rcpts": ["alice@mailexample.test"]}), headers=HEADERS
     )
     assert json.loads(await resp.text())["settings_error"] == []
 
@@ -344,11 +344,11 @@ async def test_rspamd_settings_success_has_no_settings_error(yaml_app_client):
 async def test_rspamd_settings_looks_up_mime_sender_and_user(yaml_app_client):
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"from": "", "from-mime": "alice@mailexample.de", "user": "bob@mailexample.de", "rcpts": []}),
+        data=json.dumps({"from": "", "from-mime": "alice@mailexample.test", "user": "bob@mailexample.test", "rcpts": []}),
         headers=HEADERS,
     )
     users = json.loads(await resp.text())["settings_data"]["users"]
-    assert set(users) == {"alice@mailexample.de", "bob@mailexample.de"}
+    assert set(users) == {"alice@mailexample.test", "bob@mailexample.test"}
 
 
 async def test_rspamd_settings_user_that_is_no_address_is_not_looked_up(yaml_cfg, aiohttp_client):
@@ -373,17 +373,17 @@ async def test_rspamd_settings_alias_lists_have_no_duplicates(yaml_cfg, aiohttp_
     cfg = dict(yaml_cfg)
     cfg["xspct_db_yaml_data"] = {
         "users": {
-            "alice@mailexample.de": {
-                "mail": "alice@mailexample.de",
-                "aliases": ["a@mailexample.de", "a@mailexample.de"],
+            "alice@mailexample.test": {
+                "mail": "alice@mailexample.test",
+                "aliases": ["a@mailexample.test", "a@mailexample.test"],
             }
         }
     }
     client = await aiohttp_client(create_app(cfg))
-    resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": ["alice@mailexample.de"]}), headers=HEADERS)
+    resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": ["alice@mailexample.test"]}), headers=HEADERS)
     data = json.loads(await resp.text())["settings_data"]
-    assert data["users"]["alice@mailexample.de"]["aliases"] == ["a@mailexample.de"]
-    assert data["aliases"] == {"a@mailexample.de": "alice@mailexample.de"}
+    assert data["users"]["alice@mailexample.test"]["aliases"] == ["a@mailexample.test"]
+    assert data["aliases"] == {"a@mailexample.test": "alice@mailexample.test"}
 
 
 @pytest.mark.parametrize("failing_first", [True, False])
@@ -398,11 +398,11 @@ async def test_rspamd_settings_failed_wildcard_query_keeps_what_the_others_found
     cfg = dict(wildcard_yaml_cfg)
     cfg["xspct_db_queries"] = {**broken, **healthy} if failing_first else {**healthy, **broken}
     client = await aiohttp_client(create_app(cfg))
-    resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": ["unknown@mailexample.de"]}), headers=HEADERS)
+    resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": ["unknown@mailexample.test"]}), headers=HEADERS)
     assert resp.status == 200
     data = json.loads(await resp.text())
     assert any("wildcard query failed" in error for error in data["settings_error"])
-    assert "@mailexample.de" in data["settings_data"]["users"]
+    assert "@mailexample.test" in data["settings_data"]["users"]
 
 
 async def test_rspamd_settings_wildcard_cached_after_a_direct_failure_does_not_hide_it(wildcard_yaml_cfg, aiohttp_client):
@@ -417,13 +417,13 @@ async def test_rspamd_settings_wildcard_cached_after_a_direct_failure_does_not_h
     cfg["xspct_db_local_cache"] = {"enabled": True, "expire": 20, "expire_negative": 20, "max_entries": 100}
     cfg["xspct_db_response_cache"] = {"enabled": True, "expire": 10, "max_entries": 1000}
     client = await aiohttp_client(create_app(cfg))
-    payload = json.dumps({"rcpts": ["unknown@mailexample.de"]})
+    payload = json.dumps({"rcpts": ["unknown@mailexample.test"]})
     for _ in range(2):
         resp = await client.post("/v1/rspamd-settings", data=payload, headers=HEADERS)
         assert resp.status == 200
         data = json.loads(await resp.text())
         assert any("user query failed" in error for error in data["settings_error"])
-        assert "@mailexample.de" in data["settings_data"]["users"]
+        assert "@mailexample.test" in data["settings_data"]["users"]
     assert xstats.stats["response_cache_hits"] == 0
 
 
@@ -434,7 +434,7 @@ async def test_rspamd_settings_more_recipients_than_the_limit_are_refused(yaml_c
     cfg = dict(yaml_cfg)
     cfg["xspct_db_rspamd_max_rcpts"] = 2
     client = await aiohttp_client(create_app(cfg))
-    rcpts = ["a@mailexample.de", "b@mailexample.de", "c@mailexample.de"]
+    rcpts = ["a@mailexample.test", "b@mailexample.test", "c@mailexample.test"]
     resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": rcpts[:2]}), headers=HEADERS)
     assert resp.status == 200
     resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": rcpts}), headers=HEADERS)
@@ -448,15 +448,15 @@ async def test_rspamd_settings_keys_are_lowercase_when_switched_on(yaml_cfg, aio
     cfg: dict[str, Any] = {**yaml_cfg, "xspct_db_lowercase_keys": True}
     cfg["xspct_db_yaml_data"] = {
         "users": {
-            "alice@mailexample.de": {"mail": "Alice@MailExample.de", "aliases": ["A.Smith@MailExample.de"]},
+            "alice@mailexample.test": {"mail": "Alice@MailExample.test", "aliases": ["A.Smith@MailExample.test"]},
         }
     }
     client = await aiohttp_client(create_app(cfg))
-    resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": ["Alice@MailExample.de"]}), headers=HEADERS)
+    resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": ["Alice@MailExample.test"]}), headers=HEADERS)
     data = json.loads(await resp.text())["settings_data"]
-    assert list(data["users"]) == ["alice@mailexample.de"]
-    assert data["users"]["alice@mailexample.de"]["mail"] == ["Alice@MailExample.de"]
-    assert data["aliases"] == {"a.smith@mailexample.de": "alice@mailexample.de"}
+    assert list(data["users"]) == ["alice@mailexample.test"]
+    assert data["users"]["alice@mailexample.test"]["mail"] == ["Alice@MailExample.test"]
+    assert data["aliases"] == {"a.smith@mailexample.test": "alice@mailexample.test"}
 
 
 async def test_rspamd_settings_lowercases_the_request_when_switched_on(yaml_cfg, aiohttp_client):
@@ -467,15 +467,15 @@ async def test_rspamd_settings_lowercases_the_request_when_switched_on(yaml_cfg,
     cfg: dict[str, Any] = {**yaml_cfg, "xspct_db_lowercase_keys": True}
     client = await aiohttp_client(create_app(cfg))
     payload = {
-        "from": "ALICE@MailExample.de",
-        "from-mime": "Bob@MAILEXAMPLE.de",
-        "user": "CAROL@mailexample.de",
-        "rcpts": ["DAVE@mailexample.de"],
+        "from": "ALICE@MailExample.test",
+        "from-mime": "Bob@MAILEXAMPLE.test",
+        "user": "CAROL@mailexample.test",
+        "rcpts": ["DAVE@mailexample.test"],
     }
     resp = await client.post("/v1/rspamd-settings", data=json.dumps(payload), headers=HEADERS)
     data = json.loads(await resp.text())["settings_data"]
-    assert set(data["users"]) == {f"{who}@mailexample.de" for who in ("alice", "bob", "carol", "dave")}
-    assert data["users"]["dave@mailexample.de"]["uid"] == ["dave"]
+    assert set(data["users"]) == {f"{who}@mailexample.test" for who in ("alice", "bob", "carol", "dave")}
+    assert data["users"]["dave@mailexample.test"]["uid"] == ["dave"]
 
 
 async def test_rspamd_settings_keeps_the_case_by_default(yaml_cfg, aiohttp_client):
@@ -486,18 +486,18 @@ async def test_rspamd_settings_keeps_the_case_by_default(yaml_cfg, aiohttp_clien
     cfg = dict(yaml_cfg)
     cfg["xspct_db_yaml_data"] = {
         "users": {
-            "Alice@MailExample.de": {"mail": "Alice@MailExample.de", "aliases": ["A.Smith@MailExample.de"]},
+            "Alice@MailExample.test": {"mail": "Alice@MailExample.test", "aliases": ["A.Smith@MailExample.test"]},
         }
     }
     client = await aiohttp_client(create_app(cfg))
     resp = await client.post(
-        "/v1/rspamd-settings", data=json.dumps({"rcpts": ["Alice@MailExample.de", "alice@mailexample.de"]}), headers=HEADERS
+        "/v1/rspamd-settings", data=json.dumps({"rcpts": ["Alice@MailExample.test", "alice@mailexample.test"]}), headers=HEADERS
     )
     body = json.loads(await resp.text())
     assert resp.status == 200 and body["settings_error"] == []
     data = body["settings_data"]
-    assert list(data["users"]) == ["Alice@MailExample.de"]
-    assert data["aliases"] == {"A.Smith@MailExample.de": "Alice@MailExample.de"}
+    assert list(data["users"]) == ["Alice@MailExample.test"]
+    assert data["aliases"] == {"A.Smith@MailExample.test": "Alice@MailExample.test"}
 
 
 async def test_rspamd_settings_by_default_users_that_differ_in_case_only_stay_two_users(yaml_cfg, aiohttp_client):
@@ -507,16 +507,16 @@ async def test_rspamd_settings_by_default_users_that_differ_in_case_only_stay_tw
     cfg = dict(yaml_cfg)
     cfg["xspct_db_yaml_data"] = {
         "users": {
-            "Bob@mailexample.de": {"mail": "Bob@mailexample.de", "aliases": [], "reject_level": "5"},
-            "bob@mailexample.de": {"mail": "bob@mailexample.de", "aliases": [], "reject_level": "6"},
+            "Bob@mailexample.test": {"mail": "Bob@mailexample.test", "aliases": [], "reject_level": "5"},
+            "bob@mailexample.test": {"mail": "bob@mailexample.test", "aliases": [], "reject_level": "6"},
         }
     }
     client = await aiohttp_client(create_app(cfg))
-    payload = {"from": "Bob@mailexample.de", "rcpts": ["bob@mailexample.de"]}
+    payload = {"from": "Bob@mailexample.test", "rcpts": ["bob@mailexample.test"]}
     resp = await client.post("/v1/rspamd-settings", data=json.dumps(payload), headers=HEADERS)
     body = json.loads(await resp.text())
     assert resp.status == 200 and body["settings_error"] == []
-    assert set(body["settings_data"]["users"]) == {"Bob@mailexample.de", "bob@mailexample.de"}
+    assert set(body["settings_data"]["users"]) == {"Bob@mailexample.test", "bob@mailexample.test"}
 
 
 def test_the_lowercase_switch_is_off_by_default():
@@ -528,24 +528,24 @@ def test_the_lowercase_switch_is_off_by_default():
 def test_settings_data_case_collisions_are_reported_and_deterministic():
     from xspct_db.routes import _build_settings_data
 
-    for keys in (("Alice@mailexample.de", "alice@mailexample.de"), ("alice@mailexample.de", "Alice@mailexample.de")):
+    for keys in (("Alice@mailexample.test", "alice@mailexample.test"), ("alice@mailexample.test", "Alice@mailexample.test")):
         errors: list[str] = []
         userdata = {"users": {key: {"mail": key, "aliases": []} for key in keys}}
         data = _build_settings_data(userdata, {"xspct_db_lowercase_keys": True}, None, errors)
-        assert list(data["users"]) == ["alice@mailexample.de"]
-        assert data["users"]["alice@mailexample.de"]["mail"] == "Alice@mailexample.de"
+        assert list(data["users"]) == ["alice@mailexample.test"]
+        assert data["users"]["alice@mailexample.test"]["mail"] == "Alice@mailexample.test"
         assert any("lowercase" in error for error in errors)
 
 
 def test_settings_data_alias_that_folds_onto_another_users_alias_is_reported():
     from xspct_db.routes import _build_settings_data
 
-    for keys in (("a@mailexample.de", "b@mailexample.de"), ("b@mailexample.de", "a@mailexample.de")):
+    for keys in (("a@mailexample.test", "b@mailexample.test"), ("b@mailexample.test", "a@mailexample.test")):
         errors: list[str] = []
-        aliases = {"a@mailexample.de": ["Shared@mailexample.de"], "b@mailexample.de": ["shared@mailexample.de"]}
+        aliases = {"a@mailexample.test": ["Shared@mailexample.test"], "b@mailexample.test": ["shared@mailexample.test"]}
         userdata = {"users": {key: {"mail": key, "aliases": aliases[key]} for key in keys}}
         data = _build_settings_data(userdata, {"xspct_db_lowercase_keys": True}, None, errors)
-        assert data["aliases"] == {"shared@mailexample.de": "a@mailexample.de"}
+        assert data["aliases"] == {"shared@mailexample.test": "a@mailexample.test"}
         assert any("alias" in error for error in errors)
 
 
@@ -560,7 +560,7 @@ async def test_rspamd_settings_cache_key_always_tells_the_lookup_fields_apart(ya
     cfg["xspct_db_response_cache"] = {"enabled": True, "expire": 10, "max_entries": 1000, "rspamd_key_fields": ["mta-name"]}
     client = await aiohttp_client(create_app(cfg))
     for who in ("alice", "bob"):
-        address = f"{who}@mailexample.de"
+        address = f"{who}@mailexample.test"
         resp = await client.post(
             "/v1/rspamd-settings", data=json.dumps({field: [address] if field == "rcpts" else address}), headers=HEADERS
         )
@@ -585,12 +585,12 @@ def case_cfg(yaml_cfg):
     cfg["xspct_db_local_cache"] = {"enabled": True, "expire": 20, "expire_negative": 20, "max_entries": 100}
     cfg["xspct_db_yaml_data"] = {
         "users": {
-            "Bob@mailexample.de": {
-                "mail": "Bob@mailexample.de",
-                "aliases": ["bobby@mailexample.de"],
+            "Bob@mailexample.test": {
+                "mail": "Bob@mailexample.test",
+                "aliases": ["bobby@mailexample.test"],
                 "reject_level": "5",
             },
-            "bob@mailexample.de": {"mail": "bob@mailexample.de", "aliases": [], "reject_level": "6"},
+            "bob@mailexample.test": {"mail": "bob@mailexample.test", "aliases": [], "reject_level": "6"},
         }
     }
     return cfg
@@ -604,7 +604,7 @@ async def test_rspamd_settings_refuses_users_that_would_share_a_key_when_lowerca
     xcache._response_cache_clear()
     xcache._local_clear()
     client = await aiohttp_client(create_app(case_cfg))
-    payload = json.dumps({"from": "bob@mailexample.de", "rcpts": ["bobby@mailexample.de"]})
+    payload = json.dumps({"from": "bob@mailexample.test", "rcpts": ["bobby@mailexample.test"]})
     for _ in range(2):
         resp = await client.post("/v1/rspamd-settings", data=payload, headers=HEADERS)
         assert resp.status == 503
@@ -618,19 +618,19 @@ async def test_rspamd_settings_by_default_users_that_differ_in_case_only_are_not
     """Nothing is folded by default, so there is nothing to confuse: both users are exported as they are."""
     cfg = {**case_cfg, "xspct_db_lowercase_keys": False}
     client = await aiohttp_client(create_app(cfg))
-    payload = json.dumps({"from": "bob@mailexample.de", "rcpts": ["bobby@mailexample.de"]})
+    payload = json.dumps({"from": "bob@mailexample.test", "rcpts": ["bobby@mailexample.test"]})
     resp = await client.post("/v1/rspamd-settings", data=payload, headers=HEADERS)
     body = json.loads(await resp.text())
     assert resp.status == 200 and body["settings_error"] == []
-    assert set(body["settings_data"]["users"]) == {"Bob@mailexample.de", "bob@mailexample.de"}
-    assert body["settings_data"]["aliases"] == {"bobby@mailexample.de": "Bob@mailexample.de"}
+    assert set(body["settings_data"]["users"]) == {"Bob@mailexample.test", "bob@mailexample.test"}
+    assert body["settings_data"]["aliases"] == {"bobby@mailexample.test": "Bob@mailexample.test"}
 
 
 def test_rspamd_cache_key_depends_on_the_lowercase_switch():
     from xspct_db.routes import _rspamd_cache_key
     from xspct_db.schemas import RspamdSettingsRequest
 
-    req = RspamdSettingsRequest.model_validate({"from": "bob@mailexample.de", "rcpts": []})
+    req = RspamdSettingsRequest.model_validate({"from": "bob@mailexample.test", "rcpts": []})
     base = {"xspct_db_response_cache": {}}
     assert _rspamd_cache_key(req, base) != _rspamd_cache_key(req, {**base, "xspct_db_lowercase_keys": True})
 
@@ -639,13 +639,13 @@ def test_rspamd_cache_key_depends_on_the_lowercase_switch():
 @pytest.mark.parametrize(
     ("address", "lowercase", "subaddress", "owner"),
     [
-        ("Alice@MailExample.de", False, False, None),
-        ("Alice@MailExample.de", True, False, "alice"),
-        ("Alice+Tag@MailExample.de", True, False, None),
-        ("Alice+Tag@MailExample.de", True, True, "alice"),
-        ("Alice+Exact@MailExample.de", True, True, "exact"),
-        ("Alice+Tag@MailExample.de", False, True, None),
-        ("alice+tag@mailexample.de", False, True, "alice"),
+        ("Alice@MailExample.test", False, False, None),
+        ("Alice@MailExample.test", True, False, "alice"),
+        ("Alice+Tag@MailExample.test", True, False, None),
+        ("Alice+Tag@MailExample.test", True, True, "alice"),
+        ("Alice+Exact@MailExample.test", True, True, "exact"),
+        ("Alice+Tag@MailExample.test", False, True, None),
+        ("alice+tag@mailexample.test", False, True, "alice"),
     ],
 )
 async def test_address_modes_on_all_lookup_endpoints(yaml_cfg, aiohttp_client, path, address, lowercase, subaddress, owner):
@@ -655,8 +655,8 @@ async def test_address_modes_on_all_lookup_endpoints(yaml_cfg, aiohttp_client, p
         "xspct_db_subaddress_fallback": subaddress,
         "xspct_db_yaml_data": {
             "users": {
-                "alice@mailexample.de": {"mail": "alice@mailexample.de", "uid": "alice", "reject_level": "5"},
-                "alice+exact@mailexample.de": {"mail": "alice+exact@mailexample.de", "uid": "exact"},
+                "alice@mailexample.test": {"mail": "alice@mailexample.test", "uid": "alice", "reject_level": "5"},
+                "alice+exact@mailexample.test": {"mail": "alice+exact@mailexample.test", "uid": "exact"},
             }
         },
     }
@@ -675,7 +675,7 @@ async def test_address_modes_on_all_lookup_endpoints(yaml_cfg, aiohttp_client, p
         if owner == "alice":
             assert body["actions"]["reject"] == 13
         if owner == "alice" and "+" in address:
-            assert data["aliases"][address.lower()] == "alice@mailexample.de"
+            assert data["aliases"][address.lower()] == "alice@mailexample.test"
     elif owner:
         assert set(body["users"]) == {address.lower()}
         assert body["users"][address.lower()]["uid"] == [owner]
@@ -692,9 +692,9 @@ async def test_subaddress_resolution_precedes_warm_domain_wildcard(wildcard_yaml
     }
     xcache._local_clear()
     client = await aiohttp_client(create_app(cfg))
-    warm = await client.post("/v1/query-json", json={"users": ["unknown@mailexample.de"]}, headers=HEADERS)
-    assert (await warm.json())["users"]["unknown@mailexample.de"]["uid"] == ["wildcard"]
-    address = "alice+tag@mailexample.de"
+    warm = await client.post("/v1/query-json", json={"users": ["unknown@mailexample.test"]}, headers=HEADERS)
+    assert (await warm.json())["users"]["unknown@mailexample.test"]["uid"] == ["wildcard"]
+    address = "alice+tag@mailexample.test"
     if path == "/v1/query":
         response = await client.get(f"{path}/{address}", headers=HEADERS)
     else:
@@ -703,7 +703,7 @@ async def test_subaddress_resolution_precedes_warm_domain_wildcard(wildcard_yaml
     assert response.status == 200
     body = await response.json()
     if path.endswith("settings"):
-        assert body["settings_data"]["users"]["alice@mailexample.de"]["uid"] == ["alice"]
+        assert body["settings_data"]["users"]["alice@mailexample.test"]["uid"] == ["alice"]
     else:
         assert body["users"][address]["uid"] == ["alice"]
 
@@ -711,14 +711,14 @@ async def test_subaddress_resolution_precedes_warm_domain_wildcard(wildcard_yaml
 @pytest.mark.parametrize(
     ("address", "users", "aliases", "expected"),
     [
-        ("Alice+Tag@MailExample.de", {"alice@mailexample.de"}, {"@mailexample.de": "catchall"}, "alice@mailexample.de"),
+        ("Alice+Tag@MailExample.test", {"alice@mailexample.test"}, {"@mailexample.test": "catchall"}, "alice@mailexample.test"),
         (
-            "Alice+Tag@MailExample.de",
-            {"Alice+Tag@MailExample.de"},
-            {"alice@mailexample.de": "catchall"},
-            "Alice+Tag@MailExample.de",
+            "Alice+Tag@MailExample.test",
+            {"Alice+Tag@MailExample.test"},
+            {"alice@mailexample.test": "catchall"},
+            "Alice+Tag@MailExample.test",
         ),
-        ("unknown@MailExample.de", set(), {"@mailexample.de": "catchall"}, "catchall"),
+        ("unknown@MailExample.test", set(), {"@mailexample.test": "catchall"}, "catchall"),
     ],
 )
 def test_rspamd_settings_checks_lua_fallback_order(address, users, aliases, expected):
@@ -732,11 +732,11 @@ def test_rspamd_settings_checks_lua_fallback_order(address, users, aliases, expe
 
 async def test_rspamd_settings_a_single_user_with_an_uppercase_key_is_fine_when_lowercased(case_cfg, aiohttp_client):
     client = await aiohttp_client(create_app(case_cfg))
-    resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": ["bobby@mailexample.de"]}), headers=HEADERS)
+    resp = await client.post("/v1/rspamd-settings", data=json.dumps({"rcpts": ["bobby@mailexample.test"]}), headers=HEADERS)
     assert resp.status == 200
     data = json.loads(await resp.text())["settings_data"]
-    assert list(data["users"]) == ["bob@mailexample.de"]
-    assert data["aliases"] == {"bobby@mailexample.de": "bob@mailexample.de"}
+    assert list(data["users"]) == ["bob@mailexample.test"]
+    assert data["aliases"] == {"bobby@mailexample.test": "bob@mailexample.test"}
 
 
 def _ambiguous(users: dict[str, list[str]], user_to_pkey: dict[str, str], addresses: list[str]) -> bool:
@@ -749,77 +749,77 @@ def _ambiguous(users: dict[str, list[str]], user_to_pkey: dict[str, str], addres
 
 
 def test_identities_that_resolve_to_the_user_the_rules_ran_for_are_not_ambiguous():
-    users = {"alice@mailexample.de": ["a@mailexample.de", "A.Smith@mailexample.de"], "robert@mailexample.de": []}
+    users = {"alice@mailexample.test": ["a@mailexample.test", "A.Smith@mailexample.test"], "robert@mailexample.test": []}
     resolved = {
-        "alice@mailexample.de": "alice@mailexample.de",
-        "a@mailexample.de": "alice@mailexample.de",
-        "A.Smith@mailexample.de": "alice@mailexample.de",
-        "Robert@MailExample.de": "robert@mailexample.de",
+        "alice@mailexample.test": "alice@mailexample.test",
+        "a@mailexample.test": "alice@mailexample.test",
+        "A.Smith@mailexample.test": "alice@mailexample.test",
+        "Robert@MailExample.test": "robert@mailexample.test",
     }
-    assert not _ambiguous(users, resolved, [*resolved, "unknown@mailexample.de"])
+    assert not _ambiguous(users, resolved, [*resolved, "unknown@mailexample.test"])
     # The same alias in several cases, or twice, for one user.
     assert not _ambiguous(
         {
-            "alice@mailexample.de": [
-                "Alice@mailexample.de",
-                "ALICE@mailexample.de",
-                "s@mailexample.de",
-                "s@mailexample.de",
+            "alice@mailexample.test": [
+                "Alice@mailexample.test",
+                "ALICE@mailexample.test",
+                "s@mailexample.test",
+                "s@mailexample.test",
             ]
         },
-        {"alice@mailexample.de": "alice@mailexample.de"},
-        ["alice@mailexample.de"],
+        {"alice@mailexample.test": "alice@mailexample.test"},
+        ["alice@mailexample.test"],
     )
 
 
 @pytest.mark.parametrize("flip", [False, True])
 def test_two_users_that_differ_in_case_only_are_ambiguous(flip):
-    users = {"Alice@mailexample.de": [], "alice@mailexample.de": []}
+    users = {"Alice@mailexample.test": [], "alice@mailexample.test": []}
     users = dict(reversed(users.items())) if flip else users
     assert _ambiguous(
         users,
-        {"Alice@mailexample.de": "Alice@mailexample.de", "alice@mailexample.de": "alice@mailexample.de"},
-        ["Alice@mailexample.de", "alice@mailexample.de"],
+        {"Alice@mailexample.test": "Alice@mailexample.test", "alice@mailexample.test": "alice@mailexample.test"},
+        ["Alice@mailexample.test", "alice@mailexample.test"],
     )
 
 
 @pytest.mark.parametrize("flip", [False, True])
 def test_an_address_that_is_another_users_key_in_another_case_is_ambiguous(flip):
-    users = {"bob@mailexample.de": [], "robert@mailexample.de": ["Bob@mailexample.de"]}
+    users = {"bob@mailexample.test": [], "robert@mailexample.test": ["Bob@mailexample.test"]}
     users = dict(reversed(users.items())) if flip else users
     assert _ambiguous(
         users,
-        {"bob@mailexample.de": "bob@mailexample.de", "Bob@mailexample.de": "robert@mailexample.de"},
-        ["bob@mailexample.de", "Bob@mailexample.de"],
+        {"bob@mailexample.test": "bob@mailexample.test", "Bob@mailexample.test": "robert@mailexample.test"},
+        ["bob@mailexample.test", "Bob@mailexample.test"],
     )
 
 
 @pytest.mark.parametrize("flip", [False, True])
 def test_a_primary_key_that_is_also_an_alias_of_another_user_is_ambiguous(flip):
     """Three bindings of one identifier: A owns the key, A lists it in another case, B lists it as alias."""
-    users = {"shared": ["Shared"], "b@mailexample.de": ["shared"]}
+    users = {"shared": ["Shared"], "b@mailexample.test": ["shared"]}
     users = dict(reversed(users.items())) if flip else users
-    assert _ambiguous(users, {"shared": "b@mailexample.de"}, ["shared"])
+    assert _ambiguous(users, {"shared": "b@mailexample.test"}, ["shared"])
     # An exact overlap needs no case difference.
-    assert _ambiguous({"shared": [], "b@mailexample.de": ["shared"]}, {"shared": "b@mailexample.de"}, ["shared"])
+    assert _ambiguous({"shared": [], "b@mailexample.test": ["shared"]}, {"shared": "b@mailexample.test"}, ["shared"])
 
 
 def test_an_address_without_a_user_that_matches_a_found_user_in_another_case_is_left_alone():
     """Finding the user in another case is what the lowercase keys are for."""
     assert not _ambiguous(
-        {"bob@mailexample.de": []},
-        {"bob@mailexample.de": "bob@mailexample.de"},
-        ["bob@mailexample.de", "Bob@mailexample.de"],
+        {"bob@mailexample.test": []},
+        {"bob@mailexample.test": "bob@mailexample.test"},
+        ["bob@mailexample.test", "Bob@mailexample.test"],
     )
 
 
 def test_the_same_person_in_two_spellings_is_not_ambiguous_with_a_case_insensitive_directory():
     """LDAP with primary_key uid: the row is attributed to one spelling, the other one stays unmapped."""
-    users = {"alice": ["Alice.Smith@mailexample.de"]}
+    users = {"alice": ["Alice.Smith@mailexample.test"]}
     assert not _ambiguous(
         users,
-        {"alice@mailexample.de": "alice"},
-        ["alice@mailexample.de", "Alice@mailexample.de", "ALICE@mailexample.de"],
+        {"alice@mailexample.test": "alice"},
+        ["alice@mailexample.test", "Alice@mailexample.test", "ALICE@mailexample.test"],
     )
 
 
@@ -827,16 +827,16 @@ def test_keys_are_folded_like_the_consumers_lower():
     """Lua's lower() only changes ASCII letters, so a key with other characters must keep them."""
     from xspct_db.routes import _build_settings_data, _fold
 
-    assert _fold("\u00dcnal@MailExample.DE") == "\u00dcnal@mailexample.de"
+    assert _fold("\u00dcnal@MailExample.TEST") == "\u00dcnal@mailexample.test"
     data = _build_settings_data(
-        {"users": {"\u00dcnal@MailExample.de": {"mail": "x", "aliases": ["\u00c4rger@MailExample.de"]}}},
+        {"users": {"\u00dcnal@MailExample.test": {"mail": "x", "aliases": ["\u00c4rger@MailExample.test"]}}},
         {"xspct_db_lowercase_keys": True},
     )
-    assert list(data["users"]) == ["\u00dcnal@mailexample.de"]
-    assert data["aliases"] == {"\u00c4rger@mailexample.de": "\u00dcnal@mailexample.de"}
+    assert list(data["users"]) == ["\u00dcnal@mailexample.test"]
+    assert data["aliases"] == {"\u00c4rger@mailexample.test": "\u00dcnal@mailexample.test"}
 
 
-@pytest.mark.parametrize("value", [0, False, [], ["a@mailexample.de"], 5, True, {"a": 1}])
+@pytest.mark.parametrize("value", [0, False, [], ["a@mailexample.test"], 5, True, {"a": 1}])
 @pytest.mark.parametrize("field", ["from-mime", "user"])
 async def test_rspamd_settings_mime_sender_and_user_must_be_strings_or_null(yaml_app_client, field, value):
     resp = await yaml_app_client.post("/v1/rspamd-settings", data=json.dumps({field: value, "rcpts": []}), headers=HEADERS)
@@ -845,17 +845,17 @@ async def test_rspamd_settings_mime_sender_and_user_must_be_strings_or_null(yaml
 
 async def test_rspamd_settings_null_mime_sender_is_as_good_as_absent(yaml_app_client):
     resp = await yaml_app_client.post(
-        "/v1/rspamd-settings", data=json.dumps({"from-mime": None, "rcpts": ["alice@mailexample.de"]}), headers=HEADERS
+        "/v1/rspamd-settings", data=json.dumps({"from-mime": None, "rcpts": ["alice@mailexample.test"]}), headers=HEADERS
     )
     assert resp.status == 200
-    assert "alice@mailexample.de" in json.loads(await resp.text())["settings_data"]["users"]
+    assert "alice@mailexample.test" in json.loads(await resp.text())["settings_data"]["users"]
 
 
 async def test_rspamd_settings_response_cache_hit(response_cache_app_client):
     """Second identical POST /v1/rspamd-settings is served from the response cache."""
     from xspct_db import stats as xstats
 
-    payload = json.dumps({"from": "alice@mailexample.de", "rcpts": ["bob@mailexample.de"]})
+    payload = json.dumps({"from": "alice@mailexample.test", "rcpts": ["bob@mailexample.test"]})
     headers = {"Content-Type": "application/json", "X-Api-Key": "test-key"}
 
     resp1 = await response_cache_app_client.post("/v1/rspamd-settings", data=payload, headers=headers)
@@ -877,7 +877,7 @@ async def test_query_returns_504_on_timeout(delay_app_client):
     from xspct_db import stats as xstats
 
     headers = {"X-Api-Key": "test-key"}
-    resp = await delay_app_client.get("/v1/query/user@mailexample.de", headers=headers)
+    resp = await delay_app_client.get("/v1/query/user@mailexample.test", headers=headers)
     assert resp.status == 504
     assert xstats.stats["requests_timeout"] == 1
 
@@ -886,7 +886,7 @@ async def test_timeout_promotes_work_and_rejects_only_when_background_is_full(de
     from xspct_db import stats
 
     headers = {"X-Api-Key": "test-key"}
-    path = "/v1/query/user@mailexample.de"
+    path = "/v1/query/user@mailexample.test"
     assert (await delay_app_client.get(path, headers=headers)).status == 504
     assert stats.stats["background_in_flight"] == 1
     assert stats.stats["background_rejected"] == 0
@@ -904,7 +904,7 @@ async def test_query_json_returns_504_on_timeout(delay_app_client):
     """POST /v1/query-json returns 504 when the backend exceeds the timeout."""
     from xspct_db import stats as xstats
 
-    payload = json.dumps({"users": ["user@mailexample.de"]})
+    payload = json.dumps({"users": ["user@mailexample.test"]})
     headers = {"Content-Type": "application/json", "X-Api-Key": "test-key"}
     resp = await delay_app_client.post("/v1/query-json", data=payload, headers=headers)
     assert resp.status == 504
@@ -915,7 +915,7 @@ async def test_rspamd_settings_returns_504_on_timeout(delay_app_client):
     """POST /v1/rspamd-settings returns 504 when the backend exceeds the timeout."""
     from xspct_db import stats as xstats
 
-    payload = json.dumps({"from": "user@mailexample.de", "rcpts": ["bob@mailexample.de"]})
+    payload = json.dumps({"from": "user@mailexample.test", "rcpts": ["bob@mailexample.test"]})
     headers = {"Content-Type": "application/json", "X-Api-Key": "test-key"}
     resp = await delay_app_client.post("/v1/rspamd-settings", data=payload, headers=headers)
     assert resp.status == 504
@@ -930,7 +930,7 @@ async def test_foreground_overload_returns_503(delay_app_client):
 
     headers = {"X-Api-Key": "test-key"}
     # Saturate the 2 fg slots + 1 bg slot, then the 4th should get 503
-    tasks = [asyncio.ensure_future(delay_app_client.get("/v1/query/u1@mailexample.de", headers=headers)) for _ in range(4)]
+    tasks = [asyncio.ensure_future(delay_app_client.get("/v1/query/u1@mailexample.test", headers=headers)) for _ in range(4)]
     results = await asyncio.gather(*tasks)
     statuses = sorted(r.status for r in results)
     # At least one 503 expected
@@ -968,7 +968,7 @@ msgpack = pytest.importorskip("msgpack", reason="msgpack not installed")
 
 async def test_query_json_msgpack_content_type(app_client):
     """POST /v1/query-json with msgpack body + Content-Type returns msgpack response."""
-    payload = msgpack.packb({"users": ["user@mailexample.de"]}, use_bin_type=True)
+    payload = msgpack.packb({"users": ["user@mailexample.test"]}, use_bin_type=True)
     headers = {"Content-Type": "application/msgpack", "X-Api-Key": "test-key"}
     resp = await app_client.post("/v1/query-json", data=payload, headers=headers)
     assert resp.status == 200
@@ -979,7 +979,7 @@ async def test_query_json_msgpack_content_type(app_client):
 
 async def test_query_json_accept_msgpack(app_client):
     """POST /v1/query-json with JSON body + Accept: application/msgpack returns msgpack response."""
-    payload = json.dumps({"users": ["user@mailexample.de"]})
+    payload = json.dumps({"users": ["user@mailexample.test"]})
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/msgpack",
@@ -1007,7 +1007,7 @@ async def test_rspamd_settings_msgpack(app_client):
 async def test_query_get_accept_msgpack(yaml_app_client):
     """GET /v1/query/{user} with Accept: application/msgpack returns msgpack response."""
     headers = {"Accept": "application/msgpack", "X-Api-Key": "test-key"}
-    resp = await yaml_app_client.get("/v1/query/alice@mailexample.de", headers=headers)
+    resp = await yaml_app_client.get("/v1/query/alice@mailexample.test", headers=headers)
     assert resp.status == 200
     assert "msgpack" in resp.headers.get("Content-Type", "")
     data = msgpack.unpackb(await resp.read(), raw=False)
@@ -1018,7 +1018,7 @@ async def test_query_json_msgpack_cache_hit(response_cache_app_client):
     """Second identical msgpack POST /v1/query-json is served from the response cache."""
     from xspct_db import stats as xstats
 
-    payload = msgpack.packb({"users": ["alice@mailexample.de"]}, use_bin_type=True)
+    payload = msgpack.packb({"users": ["alice@mailexample.test"]}, use_bin_type=True)
     headers = {"Content-Type": "application/msgpack", "X-Api-Key": "test-key"}
 
     resp1 = await response_cache_app_client.post("/v1/query-json", data=payload, headers=headers)
@@ -1034,7 +1034,7 @@ async def test_query_json_msgpack_and_json_cache_separate(response_cache_app_cli
     """msgpack and JSON responses for the same query use separate cache entries."""
     from xspct_db import stats as xstats
 
-    users_payload = {"users": ["alice@mailexample.de"]}
+    users_payload = {"users": ["alice@mailexample.test"]}
 
     # First: JSON request
     resp_json = await response_cache_app_client.post(
@@ -1078,7 +1078,7 @@ async def test_rspamd_settings_single_rcpt_defaults_enabled(yaml_app_client):
     """carol has no attrs → defaults apply → greylisting NOT disabled."""
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["carol@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["carol@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1094,7 +1094,7 @@ async def test_rspamd_settings_greylisting_disabled_for_single_rcpt(yaml_app_cli
     """bob has greylisting=FALSE → GREYLIST symbols disabled and actions[greylist]='null'."""
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["bob@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["bob@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1110,7 +1110,7 @@ async def test_rspamd_settings_greylisting_mixed_rcpts_not_disabled(yaml_app_cli
     """alice (no attr → default True) + bob (FALSE) → aggregation:all fails → NOT disabled."""
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["alice@mailexample.de", "bob@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["alice@mailexample.test", "bob@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1124,7 +1124,7 @@ async def test_rspamd_settings_greylisting_all_disabled(yaml_app_client):
     """bob + dave both have greylisting=FALSE → aggregation:all passes → disabled."""
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["bob@mailexample.de", "dave@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["bob@mailexample.test", "dave@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1138,7 +1138,7 @@ async def test_rspamd_settings_reject_level_translation(yaml_app_client):
     """bob has reject_level='5' → translated to Rspamd reject 13."""
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["bob@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["bob@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1150,7 +1150,7 @@ async def test_rspamd_settings_reject_level_most_restrictive(yaml_app_client):
     """bob (reject_level=5 → 13) + dave (reject_level=6 → 15): min wins → 13."""
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["bob@mailexample.de", "dave@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["bob@mailexample.test", "dave@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1162,7 +1162,7 @@ async def test_rspamd_settings_reject_level_equals_default_omitted(yaml_app_clie
     """dave has reject_level=6 → 15 which equals the default → actions["reject"] omitted."""
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["dave@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["dave@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1174,7 +1174,7 @@ async def test_rspamd_settings_reject_level_partial_mapping_omitted(yaml_app_cli
     """bob (mapped) + carol (no reject_level) → not all mapped → actions["reject"] omitted."""
     resp = await yaml_app_client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["bob@mailexample.de", "carol@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["bob@mailexample.test", "carol@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1202,7 +1202,7 @@ async def test_rspamd_settings_rbl_disabled_for_bob(yaml_cfg, aiohttp_client):
 
     resp = await client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["bob@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["bob@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1231,7 +1231,7 @@ async def test_rspamd_settings_custom_rule_via_config(yaml_cfg, aiohttp_client):
     # bob has banned_bypass=TRUE → custom rule fires
     resp = await client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["bob@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["bob@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1241,7 +1241,7 @@ async def test_rspamd_settings_custom_rule_via_config(yaml_cfg, aiohttp_client):
     # carol has no banned_bypass attr → default False → rule should NOT fire
     resp2 = await client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["carol@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["carol@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp2.status == 200
@@ -1255,18 +1255,18 @@ async def test_rspamd_settings_custom_rule_via_config(yaml_cfg, aiohttp_client):
 
 
 async def test_wildcard_get_unknown_user_returns_domain_data(wildcard_yaml_app_client):
-    """Unknown user at mailexample.de maps to @mailexample.de wildcard entry."""
+    """Unknown user at mailexample.test maps to @mailexample.test wildcard entry."""
     from xspct_db import stats as xstats
 
     client = wildcard_yaml_app_client
     resp = await client.get(
-        "/v1/query/unknown%40mailexample.de",
+        "/v1/query/unknown%40mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert "unknown@mailexample.de" in data["users"]
-    assert data["users"]["unknown@mailexample.de"]["uid"] == ["wildcard"]
+    assert "unknown@mailexample.test" in data["users"]
+    assert data["users"]["unknown@mailexample.test"]["uid"] == ["wildcard"]
     assert xstats.stats["wildcard_domain_hits"] == 1
     assert xstats.stats["wildcard_domain_misses"] == 0
     assert xstats.stats["requests_known"] == 1
@@ -1278,13 +1278,13 @@ async def test_wildcard_get_known_user_skips_fallback(wildcard_yaml_app_client):
 
     client = wildcard_yaml_app_client
     resp = await client.get(
-        "/v1/query/alice%40mailexample.de",
+        "/v1/query/alice%40mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert "alice@mailexample.de" in data["users"]
-    assert data["users"]["alice@mailexample.de"]["uid"] == ["alice"]
+    assert "alice@mailexample.test" in data["users"]
+    assert data["users"]["alice@mailexample.test"]["uid"] == ["alice"]
     assert xstats.stats["wildcard_domain_hits"] == 0
 
 
@@ -1294,7 +1294,7 @@ async def test_wildcard_get_disabled_returns_empty(yaml_app_client):
 
     client = yaml_app_client
     resp = await client.get(
-        "/v1/query/unknown%40sub.mailexample.de",
+        "/v1/query/unknown%40sub.mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
@@ -1321,39 +1321,39 @@ async def test_wildcard_get_unknown_domain_returns_empty(wildcard_yaml_app_clien
 
 
 async def test_wildcard_query_json_unknown_user_gets_domain_data(wildcard_yaml_app_client):
-    """Batch query: unknown user at mailexample.de gets @mailexample.de wildcard data."""
+    """Batch query: unknown user at mailexample.test gets @mailexample.test wildcard data."""
     client = wildcard_yaml_app_client
     resp = await client.post(
         "/v1/query-json",
-        data=json.dumps({"users": ["unknown@mailexample.de", "alice@mailexample.de"]}),
+        data=json.dumps({"users": ["unknown@mailexample.test", "alice@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
     # unknown user gets domain wildcard data
-    assert "unknown@mailexample.de" in data["users"]
-    assert data["users"]["unknown@mailexample.de"]["uid"] == ["wildcard"]
+    assert "unknown@mailexample.test" in data["users"]
+    assert data["users"]["unknown@mailexample.test"]["uid"] == ["wildcard"]
     # known user is unaffected
-    assert "alice@mailexample.de" in data["users"]
-    assert data["users"]["alice@mailexample.de"]["uid"] == ["alice"]
+    assert "alice@mailexample.test" in data["users"]
+    assert data["users"]["alice@mailexample.test"]["uid"] == ["alice"]
 
 
 async def test_wildcard_rspamd_settings_rcpt_gets_domain_data(wildcard_yaml_app_client):
-    """Rspamd settings: unknown rcpt at mailexample.de gets @mailexample.de wildcard data."""
+    """Rspamd settings: unknown rcpt at mailexample.test gets @mailexample.test wildcard data."""
     client = wildcard_yaml_app_client
     resp = await client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["unknown@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["unknown@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
     sd = data.get("settings_data", {})
     # settings_data.users is keyed by primary key, not by query address.
-    assert "@mailexample.de" in sd.get("users", {})
-    assert sd["users"]["@mailexample.de"]["uid"] == ["wildcard"]
+    assert "@mailexample.test" in sd.get("users", {})
+    assert sd["users"]["@mailexample.test"]["uid"] == ["wildcard"]
     # The queried address must appear in aliases pointing to the primary key.
-    assert sd.get("aliases", {}).get("unknown@mailexample.de") == "@mailexample.de"
+    assert sd.get("aliases", {}).get("unknown@mailexample.test") == "@mailexample.test"
 
 
 # ---------------------------------------------------------------------------
@@ -1362,54 +1362,54 @@ async def test_wildcard_rspamd_settings_rcpt_gets_domain_data(wildcard_yaml_app_
 
 
 async def test_wildcard_pattern_get_strips_subdomain(wildcard_pattern_app_client):
-    """wildcard_key_pattern strips one subdomain level: user@sub.mailexample.de → @mailexample.de."""
+    """wildcard_key_pattern strips one subdomain level: user@sub.mailexample.test → @mailexample.test."""
     client = wildcard_pattern_app_client
     resp = await client.get(
-        "/v1/query/unknown%40sub.mailexample.de",
+        "/v1/query/unknown%40sub.mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    # The wildcard entry for @mailexample.de should be returned re-keyed under the queried address.
-    assert "unknown@sub.mailexample.de" in data["users"]
-    assert data["users"]["unknown@sub.mailexample.de"]["uid"] == ["wildcard"]
+    # The wildcard entry for @mailexample.test should be returned re-keyed under the queried address.
+    assert "unknown@sub.mailexample.test" in data["users"]
+    assert data["users"]["unknown@sub.mailexample.test"]["uid"] == ["wildcard"]
 
 
 async def test_wildcard_pattern_no_match_returns_empty(wildcard_pattern_app_client):
     """When the substitution pattern does not match the address, no wildcard lookup is done."""
     client = wildcard_pattern_app_client
-    # Pattern requires a dot in the domain part so sub.mailexample.de matches,
-    # but an address without a subdomain (@mailexample.de, no second dot) means the
+    # Pattern requires a dot in the domain part so sub.mailexample.test matches,
+    # but an address without a subdomain (@mailexample.test, no second dot) means the
     # pattern .*@[^.]+\.(.+) still matches — use an address without any @ at all
     # (invalid address) to force the default code path to return None.
     # In substitution mode re.sub leaves the string unchanged when there is no
     # dot-separated subdomain to strip; for that test we send an address that the
     # pattern *would not* change (no subdomain present).  We verify that the known
-    # address alice@mailexample.de is returned directly without falling back to the
+    # address alice@mailexample.test is returned directly without falling back to the
     # wildcard entry.
     resp = await client.get(
-        "/v1/query/alice%40mailexample.de",
+        "/v1/query/alice%40mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
     # alice is a known user; wildcard fallback should NOT overwrite her data.
-    assert "alice@mailexample.de" in data["users"]
-    assert data["users"]["alice@mailexample.de"]["uid"] == ["alice"]
+    assert "alice@mailexample.test" in data["users"]
+    assert data["users"]["alice@mailexample.test"]["uid"] == ["alice"]
 
 
 async def test_wildcard_pattern_query_json(wildcard_pattern_app_client):
-    """Batch query with pattern: unknown@sub.mailexample.de gets wildcard data via pattern."""
+    """Batch query with pattern: unknown@sub.mailexample.test gets wildcard data via pattern."""
     client = wildcard_pattern_app_client
     resp = await client.post(
         "/v1/query-json",
-        data=json.dumps({"users": ["unknown@sub.mailexample.de"]}),
+        data=json.dumps({"users": ["unknown@sub.mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert "unknown@sub.mailexample.de" in data["users"]
-    assert data["users"]["unknown@sub.mailexample.de"]["uid"] == ["wildcard"]
+    assert "unknown@sub.mailexample.test" in data["users"]
+    assert data["users"]["unknown@sub.mailexample.test"]["uid"] == ["wildcard"]
 
 
 async def test_wildcard_get_specific_user_not_shadowed_by_cached_domain_entry(
@@ -1420,30 +1420,30 @@ async def test_wildcard_get_specific_user_not_shadowed_by_cached_domain_entry(
     cfg = client.app["config"]
     await xcache.set_cache(
         "test",
-        {"users": {"@mailexample.de": cfg["xspct_db_yaml_data"]["users"]["@mailexample.de"]}},
-        {"@mailexample.de": "@mailexample.de"},
+        {"users": {"@mailexample.test": cfg["xspct_db_yaml_data"]["users"]["@mailexample.test"]}},
+        {"@mailexample.test": "@mailexample.test"},
         cfg,
     )
 
     resp = await client.get(
-        "/v1/query/alice%40sub.mailexample.de",
+        "/v1/query/alice%40sub.mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert data["users"]["alice@sub.mailexample.de"]["uid"] == ["alice-sub"]
+    assert data["users"]["alice@sub.mailexample.test"]["uid"] == ["alice-sub"]
 
 
 async def test_wildcard_get_supports_multiple_query_key_strategies(wildcard_multi_query_app_client):
     """Wildcard GET should consider all wildcard-enabled query key derivations, not just the first."""
     client = wildcard_multi_query_app_client
     resp = await client.get(
-        "/v1/query/unknown%40mailexample.de",
+        "/v1/query/unknown%40mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert data["users"]["unknown@mailexample.de"]["uid"] == ["wildcard"]
+    assert data["users"]["unknown@mailexample.test"]["uid"] == ["wildcard"]
 
 
 # ---------------------------------------------------------------------------
@@ -1455,30 +1455,30 @@ async def test_rewrite_get_response_keyed_under_original(rewrite_yaml_app_client
     """GET with a rewrite rule: response key is the original (relay) address."""
     client = rewrite_yaml_app_client
     resp = await client.get(
-        "/v1/query/alice%40relay.mailexample.de",
+        "/v1/query/alice%40relay.mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
     # Response must be keyed under the original address sent by the client.
-    assert "alice@relay.mailexample.de" in data["users"]
-    # Data must come from the alice record (rewrite mapped to alice@mailexample.de).
-    assert data["users"]["alice@relay.mailexample.de"]["uid"] == ["alice"]
+    assert "alice@relay.mailexample.test" in data["users"]
+    # Data must come from the alice record (rewrite mapped to alice@mailexample.test).
+    assert data["users"]["alice@relay.mailexample.test"]["uid"] == ["alice"]
     # Canonical form must NOT appear as a separate key.
-    assert "alice@mailexample.de" not in data["users"]
+    assert "alice@mailexample.test" not in data["users"]
 
 
 async def test_rewrite_get_unmatched_address_unchanged(rewrite_yaml_app_client):
     """GET for an address that does not match any rule is queried as-is."""
     client = rewrite_yaml_app_client
     resp = await client.get(
-        "/v1/query/alice%40mailexample.de",
+        "/v1/query/alice%40mailexample.test",
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert "alice@mailexample.de" in data["users"]
-    assert data["users"]["alice@mailexample.de"]["uid"] == ["alice"]
+    assert "alice@mailexample.test" in data["users"]
+    assert data["users"]["alice@mailexample.test"]["uid"] == ["alice"]
 
 
 async def test_rewrite_batch_response_keyed_under_original(rewrite_yaml_app_client):
@@ -1486,20 +1486,20 @@ async def test_rewrite_batch_response_keyed_under_original(rewrite_yaml_app_clie
     client = rewrite_yaml_app_client
     resp = await client.post(
         "/v1/query-json",
-        data=json.dumps({"users": ["alice@relay.mailexample.de", "bob@relay.mailexample.de"]}),
+        data=json.dumps({"users": ["alice@relay.mailexample.test", "bob@relay.mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
     # Both relay addresses must appear as keys.
-    assert "alice@relay.mailexample.de" in data["users"]
-    assert "bob@relay.mailexample.de" in data["users"]
+    assert "alice@relay.mailexample.test" in data["users"]
+    assert "bob@relay.mailexample.test" in data["users"]
     # Data comes from the canonical records.
-    assert data["users"]["alice@relay.mailexample.de"]["uid"] == ["alice"]
-    assert data["users"]["bob@relay.mailexample.de"]["uid"] == ["bob"]
+    assert data["users"]["alice@relay.mailexample.test"]["uid"] == ["alice"]
+    assert data["users"]["bob@relay.mailexample.test"]["uid"] == ["bob"]
     # Canonical addresses must NOT leak into the response.
-    assert "alice@mailexample.de" not in data["users"]
-    assert "bob@mailexample.de" not in data["users"]
+    assert "alice@mailexample.test" not in data["users"]
+    assert "bob@mailexample.test" not in data["users"]
 
 
 async def test_rewrite_batch_mixed_rewritten_and_direct(rewrite_yaml_app_client):
@@ -1507,15 +1507,15 @@ async def test_rewrite_batch_mixed_rewritten_and_direct(rewrite_yaml_app_client)
     client = rewrite_yaml_app_client
     resp = await client.post(
         "/v1/query-json",
-        data=json.dumps({"users": ["alice@relay.mailexample.de", "carol@mailexample.de"]}),
+        data=json.dumps({"users": ["alice@relay.mailexample.test", "carol@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert "alice@relay.mailexample.de" in data["users"]
-    assert data["users"]["alice@relay.mailexample.de"]["uid"] == ["alice"]
-    assert "carol@mailexample.de" in data["users"]
-    assert data["users"]["carol@mailexample.de"]["uid"] == ["carol"]
+    assert "alice@relay.mailexample.test" in data["users"]
+    assert data["users"]["alice@relay.mailexample.test"]["uid"] == ["alice"]
+    assert "carol@mailexample.test" in data["users"]
+    assert data["users"]["carol@mailexample.test"]["uid"] == ["carol"]
 
 
 async def test_rewrite_rspamd_settings_rewritten_rcpt(rewrite_yaml_app_client):
@@ -1523,18 +1523,18 @@ async def test_rewrite_rspamd_settings_rewritten_rcpt(rewrite_yaml_app_client):
     client = rewrite_yaml_app_client
     resp = await client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["alice@relay.mailexample.de"]}),
+        data=json.dumps({"rcpts": ["alice@relay.mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
     sd = data.get("settings_data", {})
     users = sd.get("users", {})
-    # settings_data.users is keyed by primary key (mail = alice@mailexample.de).
-    assert "alice@mailexample.de" in users
-    assert users["alice@mailexample.de"]["uid"] == ["alice"]
+    # settings_data.users is keyed by primary key (mail = alice@mailexample.test).
+    assert "alice@mailexample.test" in users
+    assert users["alice@mailexample.test"]["uid"] == ["alice"]
     # The relay address is the rewrite original and must appear in aliases.
-    assert sd.get("aliases", {}).get("alice@relay.mailexample.de") == "alice@mailexample.de"
+    assert sd.get("aliases", {}).get("alice@relay.mailexample.test") == "alice@mailexample.test"
 
 
 async def test_rewrite_batch_wildcard_uses_canonical_address(rewrite_realm_wildcard_yaml_app_client):
@@ -1563,10 +1563,10 @@ async def test_rewrite_rspamd_wildcard_uses_canonical_address(rewrite_realm_wild
     sd = data.get("settings_data", {})
     users = sd.get("users", {})
     # settings_data.users is keyed by the wildcard entry's primary key.
-    assert "@mailexample.de" in users
-    assert users["@mailexample.de"]["uid"] == ["wildcard"]
+    assert "@mailexample.test" in users
+    assert users["@mailexample.test"]["uid"] == ["wildcard"]
     # The rewrite-original address must resolve to the primary key via aliases.
-    assert sd.get("aliases", {}).get("unknown@realm") == "@mailexample.de"
+    assert sd.get("aliases", {}).get("unknown@realm") == "@mailexample.test"
 
 
 async def test_wildcard_query_json_supports_multiple_query_key_strategies(wildcard_multi_query_app_client):
@@ -1574,12 +1574,12 @@ async def test_wildcard_query_json_supports_multiple_query_key_strategies(wildca
     client = wildcard_multi_query_app_client
     resp = await client.post(
         "/v1/query-json",
-        data=json.dumps({"users": ["unknown@mailexample.de"]}),
+        data=json.dumps({"users": ["unknown@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    assert data["users"]["unknown@mailexample.de"]["uid"] == ["wildcard"]
+    assert data["users"]["unknown@mailexample.test"]["uid"] == ["wildcard"]
 
 
 async def test_wildcard_rspamd_supports_multiple_query_key_strategies(wildcard_multi_query_app_client):
@@ -1587,13 +1587,13 @@ async def test_wildcard_rspamd_supports_multiple_query_key_strategies(wildcard_m
     client = wildcard_multi_query_app_client
     resp = await client.post(
         "/v1/rspamd-settings",
-        data=json.dumps({"rcpts": ["unknown@mailexample.de"]}),
+        data=json.dumps({"rcpts": ["unknown@mailexample.test"]}),
         headers={"Content-Type": "application/json", "X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = json.loads(await resp.text())
-    # settings_data.users is keyed by primary key (@mailexample.de for the wildcard entry).
-    assert data["settings_data"]["users"]["@mailexample.de"]["uid"] == ["wildcard"]
+    # settings_data.users is keyed by primary key (@mailexample.test for the wildcard entry).
+    assert data["settings_data"]["users"]["@mailexample.test"]["uid"] == ["wildcard"]
 
 
 # ---------------------------------------------------------------------------
@@ -1677,9 +1677,9 @@ async def test_batch_lookup_costs_two_round_trips_regardless_of_size():
     """
     from xspct_db import routes
 
-    conn = _RecordingConn({f"a_user{i}@mailexample.de": f"user{i}@mailexample.de" for i in range(200)})
-    conn.data.update({f"u_user{i}@mailexample.de": json.dumps({"mail": f"user{i}@mailexample.de"}) for i in range(200)})
-    addresses = [f"user{i}@mailexample.de" for i in range(200)]
+    conn = _RecordingConn({f"a_user{i}@mailexample.test": f"user{i}@mailexample.test" for i in range(200)})
+    conn.data.update({f"u_user{i}@mailexample.test": json.dumps({"mail": f"user{i}@mailexample.test"}) for i in range(200)})
+    addresses = [f"user{i}@mailexample.test" for i in range(200)]
 
     results = await _with_conn(conn, lambda: routes._probe_cached_addresses("<test>", addresses, _redis_only_cfg(), []))
 
@@ -1695,7 +1695,7 @@ async def test_batch_lookup_skips_the_second_round_when_nothing_resolves():
     from xspct_db import routes
 
     conn = _RecordingConn()
-    addresses = [f"user{i}@mailexample.de" for i in range(50)]
+    addresses = [f"user{i}@mailexample.test" for i in range(50)]
 
     results = await _with_conn(conn, lambda: routes._probe_cached_addresses("<test>", addresses, _redis_only_cfg(), []))
 
@@ -1707,12 +1707,12 @@ async def test_batch_lookup_preserves_input_order():
     """Results line up with the input even when only some addresses resolve."""
     from xspct_db import routes
 
-    addresses = [f"user{i}@mailexample.de" for i in range(10)]
+    addresses = [f"user{i}@mailexample.test" for i in range(10)]
     # Only the odd-numbered addresses are cached.
     conn = _RecordingConn()
     for i in range(1, 10, 2):
-        conn.data[f"a_user{i}@mailexample.de"] = f"user{i}@mailexample.de"
-        conn.data[f"u_user{i}@mailexample.de"] = json.dumps({"mail": f"user{i}@mailexample.de", "n": i})
+        conn.data[f"a_user{i}@mailexample.test"] = f"user{i}@mailexample.test"
+        conn.data[f"u_user{i}@mailexample.test"] = json.dumps({"mail": f"user{i}@mailexample.test", "n": i})
 
     results = await _with_conn(conn, lambda: routes._probe_cached_addresses("<test>", addresses, _redis_only_cfg(), []))
 
@@ -1728,8 +1728,8 @@ async def test_batch_lookup_resolves_negative_markers():
     """A negative marker is returned from round one without a second round."""
     from xspct_db import routes
 
-    conn = _RecordingConn({"n_ghost@mailexample.de": "1"})
-    results = await _with_conn(conn, lambda: routes._probe_cache_keys("<test>", ["ghost@mailexample.de"], _redis_only_cfg()))
+    conn = _RecordingConn({"n_ghost@mailexample.test": "1"})
+    results = await _with_conn(conn, lambda: routes._probe_cache_keys("<test>", ["ghost@mailexample.test"], _redis_only_cfg()))
 
     assert conn.round_trips == 1
     assert results[0][0] is False
@@ -1743,11 +1743,11 @@ async def test_batch_wildcard_probe_deduplicates_domain_keys():
     rules = routes.compile_wildcard_rules({"xspct_db_queries": {"w": {"db_type": "yaml", "wildcard_domain_query": True}}})
     conn = _RecordingConn(
         {
-            "a_@a.mailexample.de": "@a.mailexample.de",
-            "u_@a.mailexample.de": json.dumps({"mail": "@a.mailexample.de"}),
+            "a_@a.mailexample.test": "@a.mailexample.test",
+            "u_@a.mailexample.test": json.dumps({"mail": "@a.mailexample.test"}),
         }
     )
-    addresses = [f"user{i}@{'a' if i % 2 else 'b'}.mailexample.de" for i in range(100)]
+    addresses = [f"user{i}@{'a' if i % 2 else 'b'}.mailexample.test" for i in range(100)]
 
     results = await _with_conn(conn, lambda: routes._probe_cached_addresses("<test>", addresses, _redis_only_cfg(), rules))
 
@@ -1755,4 +1755,4 @@ async def test_batch_wildcard_probe_deduplicates_domain_keys():
     assert conn.round_trips <= 4
     # The wildcard round asked for exactly the two distinct domain keys.
     assert conn.batch_sizes[-2] == 4  # alias+negative for @a. and @b.
-    assert sum(1 for pkey, _ in results if pkey == "@a.mailexample.de") == 50
+    assert sum(1 for pkey, _ in results if pkey == "@a.mailexample.test") == 50

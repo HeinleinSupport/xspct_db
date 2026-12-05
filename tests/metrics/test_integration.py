@@ -178,7 +178,7 @@ async def test_backend_errors_are_not_unknown(monkeypatch, backend, kind, status
             if kind == "connection":
                 acquire.side_effect = errors.ConnectionError("unavailable")
             else:
-                acquire.return_value.search = AsyncMock(return_value=[{"mail": ["alice@mailexample.de"]}])
+                acquire.return_value.search = AsyncMock(return_value=[{"mail": ["alice@mailexample.test"]}])
                 monkeypatch.setattr(ldap_backend, "translate_entries", MagicMock(side_effect=ValueError("invalid entry")))
         else:
             error = {"timeout": errors.TimeoutError, "connection": errors.ConnectionError, "query": errors.LDAPError}[kind]
@@ -212,7 +212,7 @@ async def test_backend_errors_are_not_unknown(monkeypatch, backend, kind, status
     previous = REGISTRY.get_sample_value(metric, labels) or 0
     unknown_before = REGISTRY.get_sample_value(unknown)
     async with TestClient(TestServer(app)) as client:
-        resp = await client.get("/v1/query/alice@mailexample.de", headers={"X-Api-Key": "test-key"})
+        resp = await client.get("/v1/query/alice@mailexample.test", headers={"X-Api-Key": "test-key"})
         assert resp.status == 500
         assert await resp.text() == status_text
         assert REGISTRY.get_sample_value(metric, labels) == previous + 1
@@ -237,7 +237,7 @@ async def test_missing_backend_driver_counts_pool_init_and_request_failure(monke
     conn_before = REGISTRY.get_sample_value(metric, connection) or 0
     async with TestClient(TestServer(app)) as client:
         assert REGISTRY.get_sample_value(metric, pool_init) == init_before + 1
-        resp = await client.get("/v1/query/alice@mailexample.de", headers={"X-Api-Key": "test-key"})
+        resp = await client.get("/v1/query/alice@mailexample.test", headers={"X-Api-Key": "test-key"})
         assert resp.status == 500
         assert await resp.text() == f"500 {driver} not installed"
         assert REGISTRY.get_sample_value(metric, connection) == conn_before + 1
@@ -261,7 +261,7 @@ async def test_redis_prefilter_reload_outcome(monkeypatch, fails):
         xspct_db_prefilter_domains={"redis_key": "domains", "min_domains": 1},
     )
     create_app(cfg)
-    smembers = AsyncMock(return_value={"mailexample.de"}, side_effect=ConnectionError() if fails else None)
+    smembers = AsyncMock(return_value={"mailexample.test"}, side_effect=ConnectionError() if fails else None)
     monkeypatch.setattr(cache, "connection", SimpleNamespace(smembers=smembers))
     monkeypatch.setattr(prefilter, "_domain_set", frozenset())
     monkeypatch.setattr(prefilter, "_domain_set_active", False)
@@ -291,7 +291,7 @@ async def test_redis_get_error_preserves_cache_miss(monkeypatch):
     monkeypatch.setattr(cache, "errors", [])
     metric = "xspct_db_redis_errors_total"
     previous = REGISTRY.get_sample_value(metric, {"op": "get"}) or 0
-    assert await cache.get_object("test", "alice@mailexample.de", cfg) is None
+    assert await cache.get_object("test", "alice@mailexample.test", cfg) is None
     assert REGISTRY.get_sample_value(metric, {"op": "get"}) == previous + 1
 
 
@@ -328,7 +328,7 @@ async def test_prefilter_scrape_tracks_reload_outcomes_and_expiry(monkeypatch, t
     from xspct_db.metrics.registry import REGISTRY
 
     domain_file = tmp_path / "domains"
-    domain_file.write_text("mailexample.de\n")
+    domain_file.write_text("mailexample.test\n")
     clock = SimpleNamespace(monotonic=lambda: 0.0)
     monkeypatch.setattr(prefilter, "time", clock)
     for key, value in {
@@ -386,7 +386,7 @@ async def test_latency_spans_recorded_for_query_requests():
     app = create_app(cfg)
     latency.reset()
     async with TestClient(TestServer(app)) as c:
-        resp = await c.get("/v1/query/alice@mailexample.de", headers={"X-Api-Key": "test-key"})
+        resp = await c.get("/v1/query/alice@mailexample.test", headers={"X-Api-Key": "test-key"})
         assert resp.status == 200
 
     snap = latency.snapshot()
@@ -420,7 +420,7 @@ async def test_latency_disabled_records_nothing():
     )
     app = create_app(cfg)
     async with TestClient(TestServer(app)) as c:
-        resp = await c.get("/v1/query/alice@mailexample.de", headers={"X-Api-Key": "test-key"})
+        resp = await c.get("/v1/query/alice@mailexample.test", headers={"X-Api-Key": "test-key"})
         assert resp.status == 200
 
     assert latency.snapshot() == {}
@@ -435,7 +435,7 @@ async def test_metrics_exposes_latency_spans():
     app = create_app(cfg)
     latency.reset()
     async with TestClient(TestServer(app)) as c:
-        resp = await c.get("/v1/query/alice@mailexample.de", headers={"X-Api-Key": "test-key"})
+        resp = await c.get("/v1/query/alice@mailexample.test", headers={"X-Api-Key": "test-key"})
         assert resp.status == 200
 
         body = await (await c.get("/metrics", headers=SCRAPE)).text()

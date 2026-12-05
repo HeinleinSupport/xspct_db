@@ -39,16 +39,16 @@ MYSQL_CFG: dict[str, Any] = {
 }
 
 _USER_A = {
-    "username": "alice@mailexample.de",
-    "address": "alice@mailexample.de",
+    "username": "alice@mailexample.test",
+    "address": "alice@mailexample.test",
     "userpart": "alice",
-    "domain": "mailexample.de",
+    "domain": "mailexample.test",
 }
 _USER_B = {
-    "username": "bob@mailexample.de",
-    "address": "bob@mailexample.de",
+    "username": "bob@mailexample.test",
+    "address": "bob@mailexample.test",
     "userpart": "bob",
-    "domain": "mailexample.de",
+    "domain": "mailexample.test",
 }
 
 
@@ -166,7 +166,7 @@ async def test_query_mysql_error_returns_500():
 async def test_query_single_user_merges_result():
     """Single user: execute called once, result merged, user_to_pkey set."""
     aiomysql_mock = _make_aiomysql_mock()
-    pool, cursor = _make_pool([{"uid": "alice@mailexample.de", "mail": "alice@mailexample.de"}])
+    pool, cursor = _make_pool([{"uid": "alice@mailexample.test", "mail": "alice@mailexample.test"}])
     mysql_backend._pools["mysql_users"] = pool
 
     with pytest.MonkeyPatch().context() as mp:
@@ -175,14 +175,14 @@ async def test_query_single_user_merges_result():
 
     assert error is False
     cursor.execute.assert_called_once()
-    assert "alice@mailexample.de" in ud["users"]
-    assert u2p["alice@mailexample.de"] == "alice@mailexample.de"
+    assert "alice@mailexample.test" in ud["users"]
+    assert u2p["alice@mailexample.test"] == "alice@mailexample.test"
 
 
 async def test_query_single_user_params_correct():
     """Single user: the SQL param contains the username value."""
     aiomysql_mock = _make_aiomysql_mock()
-    pool, cursor = _make_pool([{"uid": "alice@mailexample.de", "mail": "alice@mailexample.de"}])
+    pool, cursor = _make_pool([{"uid": "alice@mailexample.test", "mail": "alice@mailexample.test"}])
     mysql_backend._pools["mysql_users"] = pool
 
     with pytest.MonkeyPatch().context() as mp:
@@ -190,7 +190,7 @@ async def test_query_single_user_params_correct():
         await mysql_backend.query("s", "mysql_users", [_USER_A], {"users": {}}, {}, MYSQL_CFG)
 
     _, params = cursor.execute.call_args[0]
-    assert "alice@mailexample.de" in params
+    assert "alice@mailexample.test" in params
 
 
 # ---------------------------------------------------------------------------
@@ -203,8 +203,8 @@ async def test_query_multiple_users_single_execute():
     aiomysql_mock = _make_aiomysql_mock()
     pool, cursor = _make_pool(
         [
-            {"uid": "alice@mailexample.de", "mail": "alice@mailexample.de"},
-            {"uid": "bob@mailexample.de", "mail": "bob@mailexample.de"},
+            {"uid": "alice@mailexample.test", "mail": "alice@mailexample.test"},
+            {"uid": "bob@mailexample.test", "mail": "bob@mailexample.test"},
         ]
     )
     mysql_backend._pools["mysql_users"] = pool
@@ -217,10 +217,10 @@ async def test_query_multiple_users_single_execute():
     cursor.execute.assert_called_once()
     sql, params = cursor.execute.call_args[0]
     assert " OR " in sql
-    assert "alice@mailexample.de" in params
-    assert "bob@mailexample.de" in params
-    assert "alice@mailexample.de" in ud["users"]
-    assert "bob@mailexample.de" in ud["users"]
+    assert "alice@mailexample.test" in params
+    assert "bob@mailexample.test" in params
+    assert "alice@mailexample.test" in ud["users"]
+    assert "bob@mailexample.test" in ud["users"]
 
 
 async def test_query_multiple_users_user_to_pkey():
@@ -228,8 +228,8 @@ async def test_query_multiple_users_user_to_pkey():
     aiomysql_mock = _make_aiomysql_mock()
     pool, cursor = _make_pool(
         [
-            {"uid": "alice@mailexample.de", "mail": "alice@mailexample.de"},
-            {"uid": "bob@mailexample.de", "mail": "bob@mailexample.de"},
+            {"uid": "alice@mailexample.test", "mail": "alice@mailexample.test"},
+            {"uid": "bob@mailexample.test", "mail": "bob@mailexample.test"},
         ]
     )
     mysql_backend._pools["mysql_users"] = pool
@@ -240,8 +240,8 @@ async def test_query_multiple_users_user_to_pkey():
 
     assert error is False
     # Each input user's orig_username maps to their result pk.
-    assert u2p.get("alice@mailexample.de") == "alice@mailexample.de"
-    assert u2p.get("bob@mailexample.de") == "bob@mailexample.de"
+    assert u2p.get("alice@mailexample.test") == "alice@mailexample.test"
+    assert u2p.get("bob@mailexample.test") == "bob@mailexample.test"
 
 
 async def test_query_no_results_returns_empty_userdata():
@@ -285,29 +285,29 @@ _WILDCARD_CFG: dict[str, Any] = {
 }
 
 _USER_WILDCARD = {
-    "username": "cr@mailexample.de",
-    "address": "cr@mailexample.de",
+    "username": "cr@mailexample.test",
+    "address": "cr@mailexample.test",
     "userpart": "cr",
-    "domain": "mailexample.de",
+    "domain": "mailexample.test",
 }
 
 
 async def test_query_wildcard_catchall_attribution():
     """Third fallback: row matched by a domain wildcard param is attributed correctly.
 
-    The result row has uid=cr-primary@mailexample.de and mailLocalAddress=@mailexample.de.
-    Neither the effective username (cr@mailexample.de) nor the pk field value
-    (cr-primary@mailexample.de) appear as a key in effective_to_user, so the first two
+    The result row has uid=cr-primary@mailexample.test and mailLocalAddress=@mailexample.test.
+    Neither the effective username (cr@mailexample.test) nor the pk field value
+    (cr-primary@mailexample.test) appear as a key in effective_to_user, so the first two
     attribution fallbacks miss.  The third fallback detects that the frag
-    param @mailexample.de is present in the row values and correctly attributes
-    the row to user cr@mailexample.de, setting
-    user_to_pkey["cr@mailexample.de"] = "cr-primary@mailexample.de".
+    param @mailexample.test is present in the row values and correctly attributes
+    the row to user cr@mailexample.test, setting
+    user_to_pkey["cr@mailexample.test"] = "cr-primary@mailexample.test".
     """
     aiomysql_mock = _make_aiomysql_mock()
-    # Row: the catch-all alias maps @mailexample.de → cr-primary@mailexample.de.
+    # Row: the catch-all alias maps @mailexample.test → cr-primary@mailexample.test.
     pool, cursor = _make_pool(
         [
-            {"uid": "cr-primary@mailexample.de", "mailLocalAddress": "@mailexample.de"},
+            {"uid": "cr-primary@mailexample.test", "mailLocalAddress": "@mailexample.test"},
         ]
     )
     mysql_backend._pools["mysql_wc"] = pool
@@ -318,9 +318,9 @@ async def test_query_wildcard_catchall_attribution():
 
     assert error is False
     # The row must be merged under its primary key.
-    assert "cr-primary@mailexample.de" in ud["users"]
+    assert "cr-primary@mailexample.test" in ud["users"]
     # The input username must map to the resolved primary key.
-    assert u2p.get("cr@mailexample.de") == "cr-primary@mailexample.de"
+    assert u2p.get("cr@mailexample.test") == "cr-primary@mailexample.test"
 
 
 async def test_query_wildcard_catchall_multiple_users():
@@ -331,15 +331,15 @@ async def test_query_wildcard_catchall_multiple_users():
     user_to_pkey.
     """
     _USER_OTHER = {
-        "username": "test@other.mailexample.de",
-        "address": "test@other.mailexample.de",
+        "username": "test@other.mailexample.test",
+        "address": "test@other.mailexample.test",
         "userpart": "test",
-        "domain": "other.mailexample.de",
+        "domain": "other.mailexample.test",
     }
     aiomysql_mock = _make_aiomysql_mock()
     pool, cursor = _make_pool(
         [
-            {"uid": "cr-primary@mailexample.de", "mailLocalAddress": "@mailexample.de"},
+            {"uid": "cr-primary@mailexample.test", "mailLocalAddress": "@mailexample.test"},
         ]
     )
     mysql_backend._pools["mysql_wc"] = pool
@@ -351,8 +351,8 @@ async def test_query_wildcard_catchall_multiple_users():
         )
 
     assert error is False
-    assert u2p.get("cr@mailexample.de") == "cr-primary@mailexample.de"
-    assert "test@other.mailexample.de" not in u2p
+    assert u2p.get("cr@mailexample.test") == "cr-primary@mailexample.test"
+    assert "test@other.mailexample.test" not in u2p
 
 
 # ---------------------------------------------------------------------------
@@ -363,8 +363,8 @@ async def test_query_wildcard_catchall_multiple_users():
 async def test_query_multi_address_attribution_alias_in_row():
     """Both from-address (primary mail) and rcpt-address (alias column) resolve from one row.
 
-    Scenario: querying alice@mailexample.de (from) and alias@mailexample.de (rcpt).
-    MySQL returns one row where uid=alice@mailexample.de and aliases=alias@mailexample.de.
+    Scenario: querying alice@mailexample.test (from) and alias@mailexample.test (rcpt).
+    MySQL returns one row where uid=alice@mailexample.test and aliases=alias@mailexample.test.
     Both addresses must appear in user_to_pkey so the rules engine can look up the rcpt.
     """
     alias_cfg: dict[str, Any] = {
@@ -380,21 +380,21 @@ async def test_query_multi_address_attribution_alias_in_row():
         },
     }
     aiomysql_mock = _make_aiomysql_mock()
-    pool, cursor = _make_pool([{"uid": "alice@mailexample.de", "aliases": "alias@mailexample.de"}])
+    pool, cursor = _make_pool([{"uid": "alice@mailexample.test", "aliases": "alias@mailexample.test"}])
     mysql_backend._pools["mysql_users"] = pool
 
     users = [
         {
-            "username": "alice@mailexample.de",
-            "address": "alice@mailexample.de",
+            "username": "alice@mailexample.test",
+            "address": "alice@mailexample.test",
             "userpart": "alice",
-            "domain": "mailexample.de",
+            "domain": "mailexample.test",
         },
         {
-            "username": "alias@mailexample.de",
-            "address": "alias@mailexample.de",
+            "username": "alias@mailexample.test",
+            "address": "alias@mailexample.test",
             "userpart": "alias",
-            "domain": "mailexample.de",
+            "domain": "mailexample.test",
         },
     ]
 
@@ -404,10 +404,10 @@ async def test_query_multi_address_attribution_alias_in_row():
 
     assert error is False
     # Primary address attributed directly.
-    assert u2p.get("alice@mailexample.de") == "alice@mailexample.de"
+    assert u2p.get("alice@mailexample.test") == "alice@mailexample.test"
     # Alias address must also be attributed to the same primary key.
-    assert u2p.get("alias@mailexample.de") == "alice@mailexample.de"
+    assert u2p.get("alias@mailexample.test") == "alice@mailexample.test"
     # User is stored only under its primary key; re-keying for responses is the
     # responsibility of the route handler, not the backend.
-    assert "alice@mailexample.de" in ud["users"]
-    assert "alias@mailexample.de" not in ud["users"]
+    assert "alice@mailexample.test" in ud["users"]
+    assert "alias@mailexample.test" not in ud["users"]

@@ -25,10 +25,10 @@ def _cfg(yaml_data: dict[str, Any] | None = None) -> dict[str, Any]:
         "xspct_db_yaml_data": {
             "users": yaml_data
             or {
-                "alice@mailexample.de": {
-                    "mail": "alice@mailexample.de",
+                "alice@mailexample.test": {
+                    "mail": "alice@mailexample.test",
                     "uid": "alice",
-                    "aliases": ["a@mailexample.de"],
+                    "aliases": ["a@mailexample.test"],
                 },
             }
         },
@@ -36,21 +36,21 @@ def _cfg(yaml_data: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 async def test_yaml_known_user():
-    users = [{"username": "alice@mailexample.de"}]
+    users = [{"username": "alice@mailexample.test"}]
     ud, pkey, err = await query("s", "users", users, {"users": {}}, {}, _cfg())
     assert err is False
     assert len(ud["users"]) == 1
 
 
 async def test_yaml_unknown_user_returns_empty():
-    users = [{"username": "nobody@mailexample.de"}]
+    users = [{"username": "nobody@mailexample.test"}]
     ud, pkey, err = await query("s", "users", users, {"users": {}}, {}, _cfg())
     assert err is False
     assert ud["users"] == {}
 
 
 async def test_yaml_alias_lookup():
-    users = [{"username": "a@mailexample.de"}]
+    users = [{"username": "a@mailexample.test"}]
     ud, pkey, err = await query("s", "users", users, {"users": {}}, {}, _cfg())
     assert err is False
     assert len(ud["users"]) == 1
@@ -59,10 +59,10 @@ async def test_yaml_alias_lookup():
 async def test_yaml_scalar_search_filter_lookup():
     cfg = _cfg(
         {
-            "alice@mailexample.de": {
-                "mail": "alice@mailexample.de",
+            "alice@mailexample.test": {
+                "mail": "alice@mailexample.test",
                 "uid": "alice",
-                "aliases": ["a@mailexample.de"],
+                "aliases": ["a@mailexample.test"],
             },
         }
     )
@@ -72,11 +72,11 @@ async def test_yaml_scalar_search_filter_lookup():
     ud, pkey, err = await query("s", "users", users, {"users": {}}, {}, cfg)
     assert err is False
     assert len(ud["users"]) == 1
-    assert "alice@mailexample.de" in ud["users"]
+    assert "alice@mailexample.test" in ud["users"]
 
 
 async def test_yaml_invalid_query_name():
-    users = [{"username": "alice@mailexample.de"}]
+    users = [{"username": "alice@mailexample.test"}]
     _, _, err = await query("s", "nonexistent", users, {"users": {}}, {}, _cfg())
     assert isinstance(err, str) and err.startswith("500")
 
@@ -85,7 +85,7 @@ async def test_yaml_missing_yaml_root_returns_empty():
     """Missing yaml_root key returns empty results without error."""
     cfg = _cfg()
     cfg["xspct_db_yaml_data"] = {}  # data missing entirely
-    users = [{"username": "alice@mailexample.de"}]
+    users = [{"username": "alice@mailexample.test"}]
     ud, _, err = await query("s", "users", users, {"users": {}}, {}, cfg)
     assert err is False
     assert ud["users"] == {}

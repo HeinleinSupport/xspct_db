@@ -28,7 +28,7 @@ LDAP_CFG: dict[str, Any] = {
             "bind_dn": "cn=admin,dc=example,dc=com",
             "bind_dn_pw": "secret",
             "base_dn": "ou=users,dc=example,dc=com",
-            "search_filter": "(mail=alice@mailexample.de)",
+            "search_filter": "(mail=alice@mailexample.test)",
             "primary_key": "mail",
             "attr_list": ["mail", "uid"],
         }
@@ -98,7 +98,7 @@ async def test_query_bonsai_not_installed():
         _, _, error = await ldap_backend.query(
             "s",
             "ldap_users",
-            [{"username": "alice@mailexample.de"}],
+            [{"username": "alice@mailexample.test"}],
             {"users": {}},
             {},
             LDAP_CFG,
@@ -115,7 +115,7 @@ async def test_query_invalid_query_name():
         _, _, error = await ldap_backend.query(
             "s",
             "nonexistent",
-            [{"username": "alice@mailexample.de"}],
+            [{"username": "alice@mailexample.test"}],
             {"users": {}},
             {},
             LDAP_CFG,
@@ -132,7 +132,7 @@ async def test_query_pool_not_initialised():
         _, _, error = await ldap_backend.query(
             "s",
             "ldap_users",
-            [{"username": "alice@mailexample.de"}],
+            [{"username": "alice@mailexample.test"}],
             {"users": {}},
             {},
             LDAP_CFG,
@@ -146,7 +146,7 @@ async def test_query_success():
     conn = AsyncMock()
     conn.search = AsyncMock(
         return_value=[
-            {"mail": "alice@mailexample.de", "uid": "alice"},
+            {"mail": "alice@mailexample.test", "uid": "alice"},
         ]
     )
     ldap_backend._pools["ldap_users"] = _make_pool(conn)
@@ -157,16 +157,16 @@ async def test_query_success():
         result_ud, result_u2p, error = await ldap_backend.query(
             "s",
             "ldap_users",
-            [{"username": "alice@mailexample.de"}],
+            [{"username": "alice@mailexample.test"}],
             {"users": {}},
             {},
             LDAP_CFG,
         )
 
     assert error is False
-    assert "alice@mailexample.de" in result_ud["users"]
-    assert result_ud["users"]["alice@mailexample.de"]["uid"] == ["alice"]
-    assert result_u2p["alice@mailexample.de"] == "alice@mailexample.de"
+    assert "alice@mailexample.test" in result_ud["users"]
+    assert result_ud["users"]["alice@mailexample.test"]["uid"] == ["alice"]
+    assert result_u2p["alice@mailexample.test"] == "alice@mailexample.test"
 
 
 async def test_query_ldap_error_during_search():
@@ -182,7 +182,7 @@ async def test_query_ldap_error_during_search():
         _, _, error = await ldap_backend.query(
             "s",
             "ldap_users",
-            [{"username": "alice@mailexample.de"}],
+            [{"username": "alice@mailexample.test"}],
             {"users": {}},
             {},
             LDAP_CFG,
@@ -207,7 +207,7 @@ async def test_query_connection_error():
         _, _, error = await ldap_backend.query(
             "s",
             "ldap_users",
-            [{"username": "alice@mailexample.de"}],
+            [{"username": "alice@mailexample.test"}],
             {"users": {}},
             {},
             LDAP_CFG,
@@ -256,8 +256,8 @@ async def test_query_multiple_users_batched():
     conn = AsyncMock()
     conn.search = AsyncMock(
         return_value=[
-            {"mail": "alice@mailexample.de", "uid": "alice"},
-            {"mail": "bob@mailexample.de", "uid": "bob"},
+            {"mail": "alice@mailexample.test", "uid": "alice"},
+            {"mail": "bob@mailexample.test", "uid": "bob"},
         ]
     )
     ldap_backend._pools["ldap_users"] = _make_pool(conn)
@@ -274,16 +274,16 @@ async def test_query_multiple_users_batched():
     }
     users = [
         {
-            "username": "alice@mailexample.de",
-            "address": "alice@mailexample.de",
+            "username": "alice@mailexample.test",
+            "address": "alice@mailexample.test",
             "userpart": "alice",
-            "domain": "mailexample.de",
+            "domain": "mailexample.test",
         },
         {
-            "username": "bob@mailexample.de",
-            "address": "bob@mailexample.de",
+            "username": "bob@mailexample.test",
+            "address": "bob@mailexample.test",
             "userpart": "bob",
-            "domain": "mailexample.de",
+            "domain": "mailexample.test",
         },
     ]
 
@@ -304,10 +304,10 @@ async def test_query_multiple_users_batched():
     conn.search.assert_called_once()
     filter_arg = conn.search.call_args[1]["filter_exp"]
     assert filter_arg.startswith("(|")
-    assert "alice@mailexample.de" in filter_arg
-    assert "bob@mailexample.de" in filter_arg
-    assert "alice@mailexample.de" in ud["users"]
-    assert "bob@mailexample.de" in ud["users"]
+    assert "alice@mailexample.test" in filter_arg
+    assert "bob@mailexample.test" in filter_arg
+    assert "alice@mailexample.test" in ud["users"]
+    assert "bob@mailexample.test" in ud["users"]
 
 
 # ---------------------------------------------------------------------------
@@ -332,7 +332,7 @@ async def test_query_attribution_via_frag_values():
     # first fallback (effective_username in row_values) fires.
     conn.search = AsyncMock(
         return_value=[
-            {"mail": "cr-primary@mailexample.de", "mailLocalAddress": "cr@mailexample.de"},
+            {"mail": "cr-primary@mailexample.test", "mailLocalAddress": "cr@mailexample.test"},
         ]
     )
     ldap_backend._pools["ldap_users"] = _make_pool(conn)
@@ -348,7 +348,9 @@ async def test_query_attribution_via_frag_values():
             }
         },
     }
-    users = [{"username": "cr@mailexample.de", "address": "cr@mailexample.de", "userpart": "cr", "domain": "mailexample.de"}]
+    users = [
+        {"username": "cr@mailexample.test", "address": "cr@mailexample.test", "userpart": "cr", "domain": "mailexample.test"}
+    ]
 
     with pytest.MonkeyPatch().context() as mp:
         mp.setitem(sys.modules, "bonsai", bonsai_mock)
@@ -363,8 +365,8 @@ async def test_query_attribution_via_frag_values():
         )
 
     assert error is False
-    assert "cr-primary@mailexample.de" in ud["users"]
-    assert u2p.get("cr@mailexample.de") == "cr-primary@mailexample.de"
+    assert "cr-primary@mailexample.test" in ud["users"]
+    assert u2p.get("cr@mailexample.test") == "cr-primary@mailexample.test"
 
 
 # ---------------------------------------------------------------------------
@@ -386,9 +388,9 @@ async def test_query_multi_address_attribution_alias_in_row(stored_local, lowerc
     conn = AsyncMock()
     entries = [
         {
-            "mail": f"{local}@mailexample.de",
+            "mail": f"{local}@mailexample.test",
             "uid": "cr",
-            "mailLocalAddress": f"{local}-alias@mailexample.de",
+            "mailLocalAddress": f"{local}-alias@mailexample.test",
         }
         for local in (stored_local, competing_local)
         if local is not None
@@ -410,12 +412,12 @@ async def test_query_multi_address_attribution_alias_in_row(stored_local, lowerc
         },
     }
     users = [
-        {"username": "cr@mailexample.de", "address": "cr@mailexample.de", "userpart": "cr", "domain": "mailexample.de"},
+        {"username": "cr@mailexample.test", "address": "cr@mailexample.test", "userpart": "cr", "domain": "mailexample.test"},
         {
-            "username": "cr-alias@mailexample.de",
-            "address": "cr-alias@mailexample.de",
+            "username": "cr-alias@mailexample.test",
+            "address": "cr-alias@mailexample.test",
             "userpart": "cr-alias",
-            "domain": "mailexample.de",
+            "domain": "mailexample.test",
         },
     ]
 
@@ -438,8 +440,8 @@ async def test_query_multi_address_attribution_alias_in_row(stored_local, lowerc
         return
 
     assert error is False
-    pkey = f"{stored_local}@mailexample.de"
+    pkey = f"{stored_local}@mailexample.test"
     if stored_local == "cr" or lowercase:
-        assert u2p == {"cr@mailexample.de": pkey, "cr-alias@mailexample.de": pkey}
+        assert u2p == {"cr@mailexample.test": pkey, "cr-alias@mailexample.test": pkey}
     else:
         assert u2p == {}

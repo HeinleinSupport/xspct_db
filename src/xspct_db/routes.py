@@ -853,21 +853,21 @@ class QueryView(PydanticView):
         **Example curl**::
 
             curl -s -H "X-Api-Key: your-key" \
-                 http://localhost:11350/v1/query/alice@mailexample.de | python3 -m json.tool
+                 http://localhost:11350/v1/query/alice@mailexample.test | python3 -m json.tool
 
         **Example request**::
 
-            GET /v1/query/alice@mailexample.de
+            GET /v1/query/alice@mailexample.test
             X-Api-Key: your-key
 
         **Example response (user found)**::
 
             {
                 "users": {
-                    "alice@mailexample.de": {
-                        "mail": "alice@mailexample.de",
+                    "alice@mailexample.test": {
+                        "mail": "alice@mailexample.test",
                         "uid": "alice",
-                        "aliases": ["a.smith@mailexample.de"]
+                        "aliases": ["a.smith@mailexample.test"]
                     }
                 }
             }
@@ -1176,7 +1176,7 @@ class QueryJsonView(PydanticView):
             curl -s -X POST http://localhost:11350/v1/query-json \
                  -H "X-Api-Key: your-key" \
                  -H "Content-Type: application/json" \
-                 -d '{"users": ["alice@mailexample.de", "bob@mailexample.de"]}' | python3 -m json.tool
+                 -d '{"users": ["alice@mailexample.test", "bob@mailexample.test"]}' | python3 -m json.tool
 
         **Example request**::
 
@@ -1186,8 +1186,8 @@ class QueryJsonView(PydanticView):
 
             {
                 "users": [
-                    "alice@mailexample.de",
-                    "bob@mailexample.de"
+                    "alice@mailexample.test",
+                    "bob@mailexample.test"
                 ]
             }
 
@@ -1195,12 +1195,12 @@ class QueryJsonView(PydanticView):
 
             {
                 "users": {
-                    "alice@mailexample.de": {
-                        "mail": "alice@mailexample.de",
+                    "alice@mailexample.test": {
+                        "mail": "alice@mailexample.test",
                         "uid": "alice",
-                        "aliases": ["a.smith@mailexample.de"]
+                        "aliases": ["a.smith@mailexample.test"]
                     },
-                    "bob@mailexample.de": {}
+                    "bob@mailexample.test": {}
                 }
             }
 
@@ -1467,7 +1467,7 @@ class RspamdSettingsView(PydanticView):
             curl -s -X POST http://localhost:11350/v1/rspamd-settings \
                  -H "X-Api-Key: your-key" \
                  -H "Content-Type: application/json" \
-                 -d '{"from": "alice@mailexample.de", "rcpts": ["bob@mailexample.de"]}' | python3 -m json.tool
+                 -d '{"from": "alice@mailexample.test", "rcpts": ["bob@mailexample.test"]}' | python3 -m json.tool
 
         **Example request**::
 
@@ -1488,14 +1488,14 @@ class RspamdSettingsView(PydanticView):
                 "symbols": ["SETTINGS_API_TEST_RESPONSE"],
                 "settings_data": {
                     "users": {
-                        "alice@mailexample.de": {
-                            "mail": "alice@mailexample.de",
+                        "alice@mailexample.test": {
+                            "mail": "alice@mailexample.test",
                             "uid": "alice",
-                            "aliases": ["a.smith@mailexample.de"]
+                            "aliases": ["a.smith@mailexample.test"]
                         }
                     },
                     "aliases": {
-                        "a.smith@mailexample.de": "alice@mailexample.de"
+                        "a.smith@mailexample.test": "alice@mailexample.test"
                     }
                 },
                 "settings_error": []

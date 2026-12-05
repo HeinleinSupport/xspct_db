@@ -86,7 +86,7 @@ Mark with `!` after the scope (e.g. `feat(api)!: ...`) and/or a
   (`asyncio_mode = "auto"`). Never add blocking I/O.
 - **New backends** subclass `backends.base.BaseBackend`; copy `dummy.py` as
   the minimal skeleton.
-- **Test email addresses** must use `@mailexample.de`.
+- **Test email addresses** must use `@mailexample.test` (the `.test` TLD is reserved and never resolves, so no test can reach a real host).
 
 ## Before committing
 

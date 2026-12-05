@@ -58,8 +58,8 @@ Both lookup options default to `false` and apply to all three endpoints:
   and normalizes the rewritten address too. Response keys are lowercase; backend attribute values keep their case.
   When changing this option, restart the service and invalidate or let its Redis object-cache entries expire.
   Do not share the same Redis object-cache database between instances using different casing modes.
-- `xspct_db_subaddress_fallback: true` tries `alice@mailexample.de` after a successful lookup
-  of `alice+tag@mailexample.de` found no match, but before trying a configured domain wildcard.
+- `xspct_db_subaddress_fallback: true` tries `alice@mailexample.test` after a successful lookup
+  of `alice+tag@mailexample.test` found no match, but before trying a configured domain wildcard.
   The exact address always takes precedence; backend errors are not treated as misses.
   This setting does not change whether the mail transport accepts tagged addresses.
 
@@ -81,10 +81,10 @@ msgpack-encoded response.
 ```json
 {
   "users": {
-    "alice@mailexample.de": {
-      "mail": "alice@mailexample.de",
+    "alice@mailexample.test": {
+      "mail": "alice@mailexample.test",
       "uid": "alice",
-      "aliases": ["a.smith@mailexample.de"]
+      "aliases": ["a.smith@mailexample.test"]
     }
   }
 }
@@ -121,8 +121,8 @@ JSON and msgpack responses for the same user set are cached under separate keys.
 ```json
 {
   "users": [
-    "alice@mailexample.de",
-    "bob@mailexample.de"
+    "alice@mailexample.test",
+    "bob@mailexample.test"
   ]
 }
 ```
@@ -132,11 +132,11 @@ JSON and msgpack responses for the same user set are cached under separate keys.
 ```json
 {
   "users": {
-    "alice@mailexample.de": {
-      "mail": "alice@mailexample.de",
+    "alice@mailexample.test": {
+      "mail": "alice@mailexample.test",
       "uid": "alice"
     },
-    "bob@mailexample.de": {}
+    "bob@mailexample.test": {}
   }
 }
 ```
@@ -168,10 +168,10 @@ always part of it, because they decide which users are looked up.
 ```json
 {
   "uid": "<rspamd-session-uid>",
-  "from": "sender@mailexample.de",
-  "from-mime": "sender@mailexample.de",
-  "user": "sender@mailexample.de",
-  "rcpts": ["recipient@mailexample.de"],
+  "from": "sender@mailexample.test",
+  "from-mime": "sender@mailexample.test",
+  "user": "sender@mailexample.test",
+  "rcpts": ["recipient@mailexample.test"],
   "mta-name": "postfix",
   "mta-host": "mail.example.com",
   "ip": "203.0.113.1",
@@ -195,13 +195,13 @@ always part of it, because they decide which users are looked up.
   "symbols": ["SETTINGS_API_TEST_RESPONSE"],
   "settings_data": {
     "users": {
-      "sender@mailexample.de": {
-        "mail": "sender@mailexample.de",
+      "sender@mailexample.test": {
+        "mail": "sender@mailexample.test",
         "uid": "sender",
-        "aliases": ["s.smith@mailexample.de"]
+        "aliases": ["s.smith@mailexample.test"]
       }
     },
-    "aliases": {"s.smith@mailexample.de": "sender@mailexample.de"}
+    "aliases": {"s.smith@mailexample.test": "sender@mailexample.test"}
   },
   "settings_error": []
 }
@@ -267,7 +267,7 @@ If `msgpack` is not installed and a client requests msgpack encoding, the server
 ```bash
 python3 -c "
 import msgpack, sys
-sys.stdout.buffer.write(msgpack.packb({'users': ['alice@mailexample.de']}))
+sys.stdout.buffer.write(msgpack.packb({'users': ['alice@mailexample.test']}))
 " | curl -s -X POST http://localhost:11350/v1/query-json \
      -H 'X-Api-Key: your-key' \
      -H 'Content-Type: application/msgpack' \
@@ -281,5 +281,5 @@ curl -s -X POST http://localhost:11350/v1/query-json \
      -H 'X-Api-Key: your-key' \
      -H 'Content-Type: application/json' \
      -H 'Accept: application/msgpack' \
-     -d '{"users": ["alice@mailexample.de"]}' | python3 -c "import msgpack,sys; print(msgpack.unpackb(sys.stdin.buffer.read()))"
+     -d '{"users": ["alice@mailexample.test"]}' | python3 -c "import msgpack,sys; print(msgpack.unpackb(sys.stdin.buffer.read()))"
 ```

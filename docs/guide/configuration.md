@@ -277,7 +277,7 @@ lines beginning with `#` (after stripping) and blank lines are ignored:
 
 ```text
 # Allowed local domains
-mailexample.de
+mailexample.test
 example.org
 ```
 
@@ -285,7 +285,7 @@ example.org
 
 ```bash
 # Populate the set
-redis-cli SADD xspct_db_domains mailexample.de example.org
+redis-cli SADD xspct_db_domains mailexample.test example.org
 
 # Signal a reload (optional pub/sub channel)
 redis-cli PUBLISH xspct_db_prefilter_reload 1
@@ -316,7 +316,7 @@ expressions (Python `re` syntax, applied with `re.search`).
 xspct_db_prefilter_patterns:
   enabled: false
   patterns:
-    - "@mailexample\\.de$"
+    - "@mailexample\\.test$"
     - "^postmaster@"
 ```
 
@@ -350,12 +350,12 @@ xspct_db_queries:
 
 xspct_db_yaml_data:
   users:
-    alice@mailexample.de:
-      mail: alice@mailexample.de
+    alice@mailexample.test:
+      mail: alice@mailexample.test
       uid: alice
-      aliases: [a@mailexample.de, alice.smith@mailexample.de]
-    bob@mailexample.de:
-      mail: bob@mailexample.de
+      aliases: [a@mailexample.test, alice.smith@mailexample.test]
+    bob@mailexample.test:
+      mail: bob@mailexample.test
       uid: bob
       aliases: []
 ```
@@ -485,19 +485,19 @@ xspct_db_queries:
 
 xspct_db_yaml_data:
   users:
-    alice@mailexample.de:
-      mail: alice@mailexample.de
+    alice@mailexample.test:
+      mail: alice@mailexample.test
       uid: alice
-    # Wildcard entry — returned for any unknown user at *.mailexample.de
-    "@mailexample.de":
-      mail: "@mailexample.de"
+    # Wildcard entry — returned for any unknown user at *.mailexample.test
+    "@mailexample.test":
+      mail: "@mailexample.test"
       uid: wildcard
       greylisting: "TRUE"
 ```
 
-A request for `unknown@sub.mailexample.de` finds no direct match, so the fallback runs and
-looks up `@mailexample.de`.  The wildcard object is returned under the key
-`unknown@sub.mailexample.de` in the response.
+A request for `unknown@sub.mailexample.test` finds no direct match, so the fallback runs and
+looks up `@mailexample.test`.  The wildcard object is returned under the key
+`unknown@sub.mailexample.test` in the response.
 
 ### Wildcard key computation
 
@@ -612,18 +612,18 @@ not evaluated.
 
 ```yaml
 xspct_db_rewrite_rules:
-  - pattern: '^(.+)@relay\\.mailexample\\.de$'
-    replacement: '\\1@mailexample.de'
+  - pattern: '^(.+)@relay\\.mailexample\\.test$'
+    replacement: '\\1@mailexample.test'
 ```
 
-`alice@relay.mailexample.de` is rewritten to `alice@mailexample.de` for prefilter, cache,
+`alice@relay.mailexample.test` is rewritten to `alice@mailexample.test` for prefilter, cache,
 and backend lookup, but the response still returns:
 
 ```json
 {
   "users": {
-    "alice@relay.mailexample.de": {
-      "mail": ["alice@mailexample.de"],
+    "alice@relay.mailexample.test": {
+      "mail": ["alice@mailexample.test"],
       "uid": ["alice"]
     }
   }
@@ -635,7 +635,7 @@ and backend lookup, but the response still returns:
 ```yaml
 xspct_db_rewrite_rules:
   - pattern: '^(.+)@realm$'
-    replacement: '\\1@sub.mailexample.de'
+    replacement: '\\1@sub.mailexample.test'
 
 xspct_db_queries:
   users:
@@ -646,8 +646,8 @@ xspct_db_queries:
     wildcard_domain_query: true
 ```
 
-In that setup, `unknown@realm` rewrites to `unknown@sub.mailexample.de`, and the wildcard
-fallback then derives `@mailexample.de` from the rewritten canonical address.
+In that setup, `unknown@realm` rewrites to `unknown@sub.mailexample.test`, and the wildcard
+fallback then derives `@mailexample.test` from the rewritten canonical address.
 
 ---
 

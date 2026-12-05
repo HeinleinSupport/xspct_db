@@ -74,15 +74,15 @@ def test_maybe_list_converts_string():
 
 
 def test_translate_entries_basic():
-    data = {"mail": "user@mailexample.de", "uid": "user"}
+    data = {"mail": "user@mailexample.test", "uid": "user"}
     query_config = {"primary_key": "mail", "attr_list": ["*"]}
     pk, entries = translate_entries("s", query_config, data, _cfg())
-    assert pk == "user@mailexample.de"
+    assert pk == "user@mailexample.test"
     assert entries["uid"] == ["user"]
 
 
 def test_translate_entries_key_translation():
-    data = {"mail": "user@mailexample.de", "sn": "Smith"}
+    data = {"mail": "user@mailexample.test", "sn": "Smith"}
     query_config = {
         "primary_key": "mail",
         "attr_list": ["*"],
@@ -94,14 +94,14 @@ def test_translate_entries_key_translation():
 
 
 def test_translate_entries_force_primary_key():
-    data = {"mail": "user@mailexample.de"}
+    data = {"mail": "user@mailexample.test"}
     query_config = {"primary_key": "mail", "attr_list": ["*"]}
     pk, _ = translate_entries("s", query_config, data, _cfg(), force_primary_key="forced")
     assert pk == "forced"
 
 
 def test_translate_entries_attr_filter():
-    data = {"mail": "user@mailexample.de", "secret": "hidden"}
+    data = {"mail": "user@mailexample.test", "secret": "hidden"}
     query_config = {"primary_key": "mail", "attr_list": ["mail"]}
     _, entries = translate_entries("s", query_config, data, _cfg())
     assert "secret" not in entries

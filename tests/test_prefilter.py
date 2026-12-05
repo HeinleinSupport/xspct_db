@@ -69,7 +69,7 @@ def test_filter_user_master_disabled_passes_all():
     _reset_prefilter()
     cfg = _base_cfg()
     app = _make_app(cfg)
-    assert pf.filter_user("s", "alice@mailexample.de", app) is True
+    assert pf.filter_user("s", "alice@mailexample.test", app) is True
     assert pf.filter_user("s", "unknown@otherdomain.example", app) is True
 
 
@@ -79,11 +79,11 @@ def test_filter_user_domains_enabled_known_domain():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic()
     app = _make_app(cfg)
-    assert pf.filter_user("s", "alice@mailexample.de", app) is True
+    assert pf.filter_user("s", "alice@mailexample.test", app) is True
 
 
 def test_filter_user_domains_enabled_unknown_domain():
@@ -92,7 +92,7 @@ def test_filter_user_domains_enabled_unknown_domain():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic()
     app = _make_app(cfg)
@@ -107,7 +107,7 @@ def test_filter_user_domains_bypass_when_no_set():
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
     # _domain_set_active is False (no set loaded)
     app = _make_app(cfg)
-    assert pf.filter_user("s", "alice@mailexample.de", app) is True
+    assert pf.filter_user("s", "alice@mailexample.test", app) is True
 
 
 # ---------------------------------------------------------------------------
@@ -121,9 +121,9 @@ def test_filter_user_pattern_match():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_patterns"]["enabled"] = True
-    pf._patterns = [re.compile(r"@mailexample\.de$")]
+    pf._patterns = [re.compile(r"@mailexample\.test$")]
     app = _make_app(cfg)
-    assert pf.filter_user("s", "alice@mailexample.de", app) is True
+    assert pf.filter_user("s", "alice@mailexample.test", app) is True
 
 
 def test_filter_user_pattern_no_match():
@@ -132,7 +132,7 @@ def test_filter_user_pattern_no_match():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_patterns"]["enabled"] = True
-    pf._patterns = [re.compile(r"@mailexample\.de$")]
+    pf._patterns = [re.compile(r"@mailexample\.test$")]
     app = _make_app(cfg)
     assert pf.filter_user("s", "alice@other.example", app) is False
 
@@ -143,7 +143,7 @@ def test_filter_user_pattern_disabled_passes():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     # patterns enabled=False
-    pf._patterns = [re.compile(r"@mailexample\.de$")]
+    pf._patterns = [re.compile(r"@mailexample\.test$")]
     app = _make_app(cfg)
     assert pf.filter_user("s", "alice@other.example", app) is True
 
@@ -159,12 +159,12 @@ def test_filter_addresses_filters_list():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic()
     app = _make_app(cfg)
-    result = pf.filter_addresses("s", ["alice@mailexample.de", "bob@other.example"], app)
-    assert result == ["alice@mailexample.de"]
+    result = pf.filter_addresses("s", ["alice@mailexample.test", "bob@other.example"], app)
+    assert result == ["alice@mailexample.test"]
 
 
 def test_filter_addresses_master_off_returns_all():
@@ -172,7 +172,7 @@ def test_filter_addresses_master_off_returns_all():
     _reset_prefilter()
     cfg = _base_cfg()
     app = _make_app(cfg)
-    addrs = ["alice@mailexample.de", "bob@other.example"]
+    addrs = ["alice@mailexample.test", "bob@other.example"]
     assert pf.filter_addresses("s", addrs, app) == addrs
 
 
@@ -182,7 +182,7 @@ def test_filter_addresses_empty_input_returns_empty():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic()
     app = _make_app(cfg)
@@ -197,9 +197,9 @@ def test_filter_addresses_empty_input_returns_empty():
 def test_load_file_reads_domains(tmp_path):
     """_load_file parses domains, strips comments and blank lines."""
     domain_file = tmp_path / "domains.txt"
-    domain_file.write_text("mailexample.de\n# comment\n\nexample.org\n  UPPER.COM  \n")
+    domain_file.write_text("mailexample.test\n# comment\n\nexample.org\n  UPPER.COM  \n")
     result = pf._load_file(str(domain_file))
-    assert result == frozenset(["mailexample.de", "example.org", "upper.com"])
+    assert result == frozenset(["mailexample.test", "example.org", "upper.com"])
 
 
 def test_load_file_missing_returns_empty(tmp_path):
@@ -212,9 +212,9 @@ def test_load_file_inline_domains():
     """_build_domain_set_sync picks up inline domains."""
     _reset_prefilter()
     cfg = _base_cfg()
-    cfg["xspct_db_prefilter_domains"]["inline"] = ["mailexample.de", "ANOTHER.EXAMPLE"]
+    cfg["xspct_db_prefilter_domains"]["inline"] = ["mailexample.test", "ANOTHER.EXAMPLE"]
     result = pf._build_domain_set_sync(cfg)
-    assert "mailexample.de" in result
+    assert "mailexample.test" in result
     assert "another.example" in result
 
 
@@ -223,10 +223,10 @@ def test_load_file_combined_with_inline(tmp_path):
     domain_file = tmp_path / "domains.txt"
     domain_file.write_text("example.org\n")
     cfg = _base_cfg()
-    cfg["xspct_db_prefilter_domains"]["inline"] = ["mailexample.de"]
+    cfg["xspct_db_prefilter_domains"]["inline"] = ["mailexample.test"]
     cfg["xspct_db_prefilter_domains"]["file"] = str(domain_file)
     result = pf._build_domain_set_sync(cfg)
-    assert frozenset(["mailexample.de", "example.org"]).issubset(result)
+    assert frozenset(["mailexample.test", "example.org"]).issubset(result)
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +239,7 @@ def test_validate_apply_accepts_valid_set():
     _reset_prefilter()
     cfg = _base_cfg()
     cfg["xspct_db_prefilter_domains"]["min_domains"] = 2
-    new_set = frozenset(["mailexample.de", "example.org"])
+    new_set = frozenset(["mailexample.test", "example.org"])
     pf._validate_and_apply(new_set, cfg)
     assert pf._domain_set_active is True
     assert pf._domain_set == new_set
@@ -250,7 +250,7 @@ def test_validate_apply_rejects_below_min_domains_first_load():
     _reset_prefilter()
     cfg = _base_cfg()
     cfg["xspct_db_prefilter_domains"]["min_domains"] = 5
-    pf._validate_and_apply(frozenset(["mailexample.de"]), cfg)
+    pf._validate_and_apply(frozenset(["mailexample.test"]), cfg)
     assert pf._domain_set_active is False
     assert pf._domain_set == frozenset()
 
@@ -260,12 +260,12 @@ def test_validate_apply_keeps_previous_on_reload_failure():
     _reset_prefilter()
     cfg = _base_cfg()
     cfg["xspct_db_prefilter_domains"]["min_domains"] = 2
-    good_set = frozenset(["mailexample.de", "example.org"])
+    good_set = frozenset(["mailexample.test", "example.org"])
     pf._validate_and_apply(good_set, cfg)
     assert pf._domain_set_active is True
 
     # Now a bad reload (only 1 domain, below min_domains=2)
-    pf._validate_and_apply(frozenset(["mailexample.de"]), cfg)
+    pf._validate_and_apply(frozenset(["mailexample.test"]), cfg)
     assert pf._domain_set_active is True
     assert pf._domain_set == good_set  # kept last-known-good
 
@@ -290,7 +290,7 @@ def test_check_expiry_active_within_max_age():
     _reset_prefilter()
     cfg = _base_cfg()
     cfg["xspct_db_prefilter_domains"]["max_age"] = 60
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic()
     assert pf._check_expiry(cfg) is True
@@ -301,7 +301,7 @@ def test_check_expiry_drops_expired_set():
     _reset_prefilter()
     cfg = _base_cfg()
     cfg["xspct_db_prefilter_domains"]["max_age"] = 1  # 1 second
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic() - 5  # 5 seconds old
     assert pf._check_expiry(cfg) is False
@@ -316,7 +316,7 @@ def test_filter_user_bypasses_after_max_age_expiry():
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["max_age"] = 1
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic() - 10  # expired
     app = _make_app(cfg)
@@ -329,7 +329,7 @@ def test_check_expiry_disabled_when_max_age_zero():
     _reset_prefilter()
     cfg = _base_cfg()
     cfg["xspct_db_prefilter_domains"]["max_age"] = 0
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic() - 9999  # very old
     assert pf._check_expiry(cfg) is True
@@ -359,12 +359,12 @@ async def test_build_domain_set_full_no_redis(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cache, "connection", None)
     domain_file = tmp_path / "domains.txt"
-    domain_file.write_text("mailexample.de\n")
+    domain_file.write_text("mailexample.test\n")
     cfg = _base_cfg()
     cfg["xspct_db_prefilter_domains"]["file"] = str(domain_file)
     cfg["xspct_db_prefilter_domains"]["redis_key"] = "domains"
     result = await pf._build_domain_set_full(cfg)
-    assert "mailexample.de" in result
+    assert "mailexample.test" in result
 
 
 @pytest.mark.asyncio
@@ -373,12 +373,12 @@ async def test_load_redis_with_connection(monkeypatch):
     from xspct_db import cache
 
     mock_conn = AsyncMock()
-    mock_conn.smembers = AsyncMock(return_value={"mailexample.de", "example.org"})
+    mock_conn.smembers = AsyncMock(return_value={"mailexample.test", "example.org"})
     monkeypatch.setattr(cache, "connection", mock_conn)
     cfg = _base_cfg()
     cfg["xspct_db_prefilter_domains"]["redis_key"] = "domains"
     result = await pf._load_redis(cfg)
-    assert result == frozenset(["mailexample.de", "example.org"])
+    assert result == frozenset(["mailexample.test", "example.org"])
 
 
 # ---------------------------------------------------------------------------
@@ -389,7 +389,7 @@ async def test_load_redis_with_connection(monkeypatch):
 def test_compile_patterns_valid():
     """_compile_patterns returns compiled patterns for valid regex strings."""
     cfg = _base_cfg()
-    cfg["xspct_db_prefilter_patterns"]["patterns"] = [r"@mailexample\.de$", r"^admin@"]
+    cfg["xspct_db_prefilter_patterns"]["patterns"] = [r"@mailexample\.test$", r"^admin@"]
     patterns = pf._compile_patterns(cfg)
     assert len(patterns) == 2
 
@@ -397,7 +397,7 @@ def test_compile_patterns_valid():
 def test_compile_patterns_invalid_skipped():
     """_compile_patterns skips invalid patterns without raising."""
     cfg = _base_cfg()
-    cfg["xspct_db_prefilter_patterns"]["patterns"] = [r"[invalid", r"@mailexample\.de$"]
+    cfg["xspct_db_prefilter_patterns"]["patterns"] = [r"[invalid", r"@mailexample\.test$"]
     patterns = pf._compile_patterns(cfg)
     assert len(patterns) == 1  # only the valid one
 
@@ -417,7 +417,7 @@ async def test_query_single_filtered_returns_empty(aiohttp_client, base_cfg):
     cfg["xspct_db_prefilter"] = {"enabled": True}
     cfg["xspct_db_prefilter_domains"] = {
         "enabled": True,
-        "inline": ["mailexample.de"],
+        "inline": ["mailexample.test"],
         "file": "",
         "file_reload_interval": 60,
         "redis_key": "",
@@ -452,7 +452,7 @@ async def test_query_json_all_filtered_returns_empty(aiohttp_client, base_cfg):
     cfg["xspct_db_prefilter"] = {"enabled": True}
     cfg["xspct_db_prefilter_domains"] = {
         "enabled": True,
-        "inline": ["mailexample.de"],
+        "inline": ["mailexample.test"],
         "file": "",
         "file_reload_interval": 60,
         "redis_key": "",
@@ -537,8 +537,8 @@ async def test_query_json_partial_filter(aiohttp_client):
         },
         "xspct_db_yaml_data": {
             "users": {
-                "alice@mailexample.de": {
-                    "mail": "alice@mailexample.de",
+                "alice@mailexample.test": {
+                    "mail": "alice@mailexample.test",
                     "uid": "alice",
                     "aliases": [],
                 },
@@ -555,7 +555,7 @@ async def test_query_json_partial_filter(aiohttp_client):
         "xspct_db_prefilter": {"enabled": True},
         "xspct_db_prefilter_domains": {
             "enabled": True,
-            "inline": ["mailexample.de"],
+            "inline": ["mailexample.test"],
             "file": "",
             "file_reload_interval": 60,
             "redis_key": "",
@@ -574,13 +574,13 @@ async def test_query_json_partial_filter(aiohttp_client):
 
     resp = await client.post(
         "/v1/query-json",
-        json={"users": ["alice@mailexample.de", "bob@blocked.example"]},
+        json={"users": ["alice@mailexample.test", "bob@blocked.example"]},
         headers={"X-Api-Key": "test-key"},
     )
     assert resp.status == 200
     data = await resp.json()
     # alice should be returned (known domain); bob should have been filtered out
-    assert "alice@mailexample.de" in data["users"]
+    assert "alice@mailexample.test" in data["users"]
     assert "bob@blocked.example" not in data["users"]
 
 
@@ -598,11 +598,11 @@ def test_stats_domain_filter_hits():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic()
     app = _make_app(cfg)
-    assert pf.filter_user("s", "alice@mailexample.de", app) is True
+    assert pf.filter_user("s", "alice@mailexample.test", app) is True
     assert xstats.stats["prefilter_domain_hits"] == 1
     assert xstats.stats["prefilter_domain_misses"] == 0
 
@@ -616,7 +616,7 @@ def test_stats_domain_filter_misses():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic()
     app = _make_app(cfg)
@@ -634,10 +634,10 @@ def test_stats_pattern_filter_increments():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_patterns"]["enabled"] = True
-    pf._patterns = [re.compile(r"@mailexample\.de$")]
+    pf._patterns = [re.compile(r"@mailexample\.test$")]
     app = _make_app(cfg)
 
-    assert pf.filter_user("s", "alice@mailexample.de", app) is True
+    assert pf.filter_user("s", "alice@mailexample.test", app) is True
     assert xstats.stats["prefilter_pattern_hits"] == 1
     assert xstats.stats["prefilter_pattern_misses"] == 0
 
@@ -655,17 +655,17 @@ def test_stats_filter_addresses_batch_counts():
     cfg = _base_cfg()
     cfg["xspct_db_prefilter"]["enabled"] = True
     cfg["xspct_db_prefilter_domains"]["enabled"] = True
-    pf._domain_set = frozenset(["mailexample.de"])
+    pf._domain_set = frozenset(["mailexample.test"])
     pf._domain_set_active = True
     pf._domain_set_loaded_at = time.monotonic()
     app = _make_app(cfg)
 
     result = pf.filter_addresses(
         "s",
-        ["alice@mailexample.de", "bob@mailexample.de", "eve@blocked.example"],
+        ["alice@mailexample.test", "bob@mailexample.test", "eve@blocked.example"],
         app,
     )
-    assert result == ["alice@mailexample.de", "bob@mailexample.de"]
+    assert result == ["alice@mailexample.test", "bob@mailexample.test"]
     assert xstats.stats["prefilter_domain_hits"] == 2
     assert xstats.stats["prefilter_domain_misses"] == 1
 
@@ -677,6 +677,6 @@ def test_stats_domain_count_gauge():
     _reset_prefilter()
     xstats.reset()
     cfg = _base_cfg()
-    new_set = frozenset(["mailexample.de", "example.org", "test.de"])
+    new_set = frozenset(["mailexample.test", "example.org", "test.de"])
     pf._validate_and_apply(new_set, cfg)
     assert xstats.stats["prefilter_domain_count"] == 3

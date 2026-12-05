@@ -16,10 +16,10 @@ from xspct_db.backends import run_queries
 from xspct_db.backends.base import merge_userdata
 
 _USER = {
-    "username": "alice@mailexample.de",
-    "address": "alice@mailexample.de",
+    "username": "alice@mailexample.test",
+    "address": "alice@mailexample.test",
     "userpart": "alice",
-    "domain": "mailexample.de",
+    "domain": "mailexample.test",
 }
 
 
@@ -93,7 +93,7 @@ async def test_run_queries_keeps_use_result_queries_sequential(monkeypatch: pyte
             userdata = merge_userdata(
                 s,
                 users[0]["username"],
-                {"domain": ["mailexample.de"], "steps": ["first"]},
+                {"domain": ["mailexample.test"], "steps": ["first"]},
                 userdata,
             )
             user_to_pkey[users[0]["username"]] = users[0]["username"]
@@ -101,7 +101,7 @@ async def test_run_queries_keeps_use_result_queries_sequential(monkeypatch: pyte
 
         second_ran = True
         assert user_to_pkey[users[0]["username"]] == users[0]["username"]
-        assert userdata["users"][users[0]["username"]]["domain"] == ["mailexample.de"]
+        assert userdata["users"][users[0]["username"]]["domain"] == ["mailexample.test"]
         userdata = merge_userdata(
             s,
             users[0]["username"],
@@ -125,7 +125,7 @@ async def test_run_queries_keeps_results_of_healthy_queries_when_an_earlier_one_
     cfg: dict[str, Any] = {"xspct_db_queries": {"broken": {"db_type": "error"}, "ok": {"db_type": "dummy"}}}
     userdata, _, error = await run_queries("s", "", False, [_USER], {"users": {}}, {}, cfg)
     assert error == "500 raise custom error"
-    assert "alice@mailexample.de" in userdata["users"]
+    assert "alice@mailexample.test" in userdata["users"]
 
 
 @pytest.mark.parametrize(
@@ -139,7 +139,7 @@ async def test_run_queries_keeps_results_of_healthy_queries_when_an_earlier_one_
 async def test_run_queries_does_not_change_the_userdata_it_was_given(queries):
     """Entries handed in may be shared with the cache: a merge, or a failure after it, must not touch them."""
     username = _USER["username"]
-    given = {"users": {username: {"uid": "cached", "aliases": ["a@mailexample.de"]}}}
+    given = {"users": {username: {"uid": "cached", "aliases": ["a@mailexample.test"]}}}
     before = copy.deepcopy(given)
     result, _, _ = await run_queries("s", "", False, [_USER], given, {}, {"xspct_db_queries": queries})
     assert given == before

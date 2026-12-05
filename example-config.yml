@@ -141,7 +141,7 @@ xspct_db_prefilter_domains:
 
   # --- Sources (all merged at load time) ---
   inline: []            # list of domains directly in the config
-    #- mailexample.de
+    #- mailexample.test
     #- example.org
   file: ""              # path to a plain-text file (one domain per line, # = comment)
     #file: /etc/xspct-db-domains.txt
@@ -164,7 +164,7 @@ xspct_db_prefilter_domains:
 xspct_db_prefilter_patterns:
   enabled: false
   patterns: []
-    #- "@mailexample\\.de$"
+    #- "@mailexample\\.test$"
     #- "^postmaster@"
 
 # ---------------------------------------------------------------------------
@@ -172,10 +172,10 @@ xspct_db_prefilter_patterns:
 # First rule that changes the address wins.
 # ---------------------------------------------------------------------------
 #xspct_db_rewrite_rules:
-#  - pattern: '^(.+)@relay\.mailexample\.de$'
-#    replacement: '\1@mailexample.de'
+#  - pattern: '^(.+)@relay\.mailexample\.test$'
+#    replacement: '\1@mailexample.test'
 #  - pattern: '^(.+)@realm$'
-#    replacement: '\1@sub.mailexample.de'
+#    replacement: '\1@sub.mailexample.test'
 
 # ---------------------------------------------------------------------------
 # Queries — one entry per named backend
@@ -189,7 +189,7 @@ xspct_db_queries:
     attr_list: ["*"]
     search_filter: [mail, aliases]
     # Wildcard fallback: when a direct lookup misses, re-run this query with a
-    # domain key such as @mailexample.de.
+    # domain key such as @mailexample.test.
     #wildcard_domain_query: true
     #wildcard_key_pattern: '.*@(.+)'   # default: full domain part → @example.com
     #wildcard_key_replacement: '@\1'
@@ -239,17 +239,17 @@ xspct_db_mysql_pool_maxconn: 20
 # ---------------------------------------------------------------------------
 xspct_db_yaml_data:
   users_yaml:
-    alice@mailexample.de:
-      mail: alice@mailexample.de
+    alice@mailexample.test:
+      mail: alice@mailexample.test
       uid: alice
       aliases:
-        - a.smith@mailexample.de
-    bob@mailexample.de:
-      mail: bob@mailexample.de
+        - a.smith@mailexample.test
+    bob@mailexample.test:
+      mail: bob@mailexample.test
       uid: bob
     # Optional wildcard entry used when wildcard_domain_query is enabled.
-    #"@mailexample.de":
-    #  mail: "@mailexample.de"
+    #"@mailexample.test":
+    #  mail: "@mailexample.test"
     #  uid: wildcard
     #  greylisting: "TRUE"
 

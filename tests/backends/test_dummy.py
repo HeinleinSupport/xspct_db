@@ -23,20 +23,20 @@ def _cfg(**extra: Any) -> dict[str, Any]:
 
 
 def test_dummy_returns_uid():
-    users = [{"username": "user@mailexample.de"}]
+    users = [{"username": "user@mailexample.test"}]
     userdata = query("s", "test_dummy", users, _cfg())
-    assert "user@mailexample.de" in userdata["users"]
-    assert userdata["users"]["user@mailexample.de"]["uid"] == "user@mailexample.de"
+    assert "user@mailexample.test" in userdata["users"]
+    assert userdata["users"]["user@mailexample.test"]["uid"] == "user@mailexample.test"
 
 
 def test_dummy_multiple_users():
-    users = [{"username": "a@mailexample.de"}, {"username": "b@mailexample.de"}]
+    users = [{"username": "a@mailexample.test"}, {"username": "b@mailexample.test"}]
     userdata = query("s", "test_dummy", users, _cfg())
     assert len(userdata["users"]) == 2
 
 
 def test_dummy_invalid_query_name():
-    users = [{"username": "user@mailexample.de"}]
+    users = [{"username": "user@mailexample.test"}]
     userdata = query("s", "nonexistent", users, _cfg())
     assert userdata["users"] == {}
 

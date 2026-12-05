@@ -106,14 +106,14 @@ def yaml_cfg(base_cfg: dict[str, Any]) -> dict[str, Any]:
     }
     cfg["xspct_db_yaml_data"] = {
         "users": {
-            "alice@mailexample.de": {
-                "mail": "alice@mailexample.de",
+            "alice@mailexample.test": {
+                "mail": "alice@mailexample.test",
                 "uid": "alice",
-                "aliases": ["a@mailexample.de"],
+                "aliases": ["a@mailexample.test"],
             },
             # bob: all feature attributes explicitly disabled; reject_level 5 → Rspamd 13
-            "bob@mailexample.de": {
-                "mail": "bob@mailexample.de",
+            "bob@mailexample.test": {
+                "mail": "bob@mailexample.test",
                 "uid": "bob",
                 "aliases": [],
                 "greylisting": "FALSE",
@@ -123,23 +123,23 @@ def yaml_cfg(base_cfg: dict[str, Any]) -> dict[str, Any]:
                 "reject_level": "5",
             },
             # carol: no boolean attributes → tests "absent = default (enabled)" behaviour
-            "carol@mailexample.de": {
-                "mail": "carol@mailexample.de",
+            "carol@mailexample.test": {
+                "mail": "carol@mailexample.test",
                 "uid": "carol",
                 "aliases": [],
             },
             # dave: greylisting and rbl disabled, reject_level=6 → Rspamd 15
-            "dave@mailexample.de": {
-                "mail": "dave@mailexample.de",
+            "dave@mailexample.test": {
+                "mail": "dave@mailexample.test",
                 "uid": "dave",
                 "aliases": [],
                 "greylisting": "FALSE",
                 "rbl": "FALSE",
                 "reject_level": "6",
             },
-            # wildcard domain entry — returned as fallback for unknown users at @mailexample.de
-            "@mailexample.de": {
-                "mail": "@mailexample.de",
+            # wildcard domain entry — returned as fallback for unknown users at @mailexample.test
+            "@mailexample.test": {
+                "mail": "@mailexample.test",
                 "uid": "wildcard",
                 "greylisting": "TRUE",
             },
@@ -174,7 +174,7 @@ def wildcard_pattern_yaml_cfg(yaml_cfg: dict[str, Any]) -> dict[str, Any]:
     """yaml_cfg with wildcard_domain_query + wildcard_key_pattern/replacement that strips one subdomain level.
 
     Pattern ``.*@[^.]+\\.(.+)`` with replacement ``@\\1`` applied to
-    ``user@sub.mailexample.de`` produces ``@mailexample.de``.
+    ``user@sub.mailexample.test`` produces ``@mailexample.test``.
     """
     cfg = dict(yaml_cfg)
     cfg["xspct_db_queries"] = {
@@ -207,7 +207,7 @@ def wildcard_multi_query_cfg(yaml_cfg: dict[str, Any]) -> dict[str, Any]:
             "yaml_root": "users",
             "wildcard_domain_query": True,
             "wildcard_key_pattern": r"^.+@realm$",
-            "wildcard_key_replacement": r"@mailexample.de",
+            "wildcard_key_replacement": r"@mailexample.test",
         },
         "subdomain_users": {
             **base_query,
@@ -240,8 +240,8 @@ def wildcard_cached_specific_user_cfg(wildcard_yaml_cfg: dict[str, Any]) -> dict
         **wildcard_yaml_cfg["xspct_db_yaml_data"],
         "users": {
             **wildcard_yaml_cfg["xspct_db_yaml_data"]["users"],
-            "alice@sub.mailexample.de": {
-                "mail": "alice@sub.mailexample.de",
+            "alice@sub.mailexample.test": {
+                "mail": "alice@sub.mailexample.test",
                 "uid": "alice-sub",
                 "aliases": [],
             },
@@ -262,17 +262,17 @@ async def wildcard_cached_specific_user_app_client(
 
 @pytest.fixture
 def rewrite_yaml_cfg(yaml_cfg: dict[str, Any]) -> dict[str, Any]:
-    """yaml_cfg with a rewrite rule mapping *@relay.mailexample.de -> *@mailexample.de.
+    """yaml_cfg with a rewrite rule mapping *@relay.mailexample.test -> *@mailexample.test.
 
-    alice@relay.mailexample.de rewrites to alice@mailexample.de before the
+    alice@relay.mailexample.test rewrites to alice@mailexample.test before the
     backend is queried, so the existing alice entry is returned keyed under
     the original relay address.
     """
     cfg = dict(yaml_cfg)
     cfg["xspct_db_rewrite_rules"] = [
         {
-            "pattern": r"^(.+)@relay\.mailexample\.de$",
-            "replacement": r"\1@mailexample.de",
+            "pattern": r"^(.+)@relay\.mailexample\.test$",
+            "replacement": r"\1@mailexample.test",
         }
     ]
     return cfg
@@ -280,12 +280,12 @@ def rewrite_yaml_cfg(yaml_cfg: dict[str, Any]) -> dict[str, Any]:
 
 @pytest.fixture
 def rewrite_wildcard_yaml_cfg(wildcard_yaml_cfg: dict[str, Any]) -> dict[str, Any]:
-    """wildcard_yaml_cfg with a rewrite rule mapping *@relay.mailexample.de -> *@mailexample.de."""
+    """wildcard_yaml_cfg with a rewrite rule mapping *@relay.mailexample.test -> *@mailexample.test."""
     cfg = dict(wildcard_yaml_cfg)
     cfg["xspct_db_rewrite_rules"] = [
         {
-            "pattern": r"^(.+)@relay\.mailexample\.de$",
-            "replacement": r"\1@mailexample.de",
+            "pattern": r"^(.+)@relay\.mailexample\.test$",
+            "replacement": r"\1@mailexample.test",
         }
     ]
     return cfg
@@ -295,14 +295,14 @@ def rewrite_wildcard_yaml_cfg(wildcard_yaml_cfg: dict[str, Any]) -> dict[str, An
 def rewrite_realm_wildcard_yaml_cfg(wildcard_yaml_cfg: dict[str, Any]) -> dict[str, Any]:
     """wildcard_yaml_cfg with a rewrite that only enables wildcard lookup after rewriting.
 
-    unknown@realm rewrites to unknown@mailexample.de. The original address
+    unknown@realm rewrites to unknown@mailexample.test. The original address
     has no wildcard key, but the canonical rewritten address does.
     """
     cfg = dict(wildcard_yaml_cfg)
     cfg["xspct_db_rewrite_rules"] = [
         {
             "pattern": r"^(.+)@realm$",
-            "replacement": r"\1@mailexample.de",
+            "replacement": r"\1@mailexample.test",
         }
     ]
     return cfg

@@ -34,7 +34,7 @@ python -m xspct_db /etc/xspct-db.yml
 
 ### Query the running daemon
 ```bash
-curl -s -H "X-Api-Key: your-key" http://localhost:11350/v1/query/user@mailexample.de | python3 -m json.tool
+curl -s -H "X-Api-Key: your-key" http://localhost:11350/v1/query/user@mailexample.test | python3 -m json.tool
 ```
 
 ### Build docs
@@ -126,7 +126,7 @@ Background tasks are managed by `_finalize_background()`: always releases `bg_se
 - DO NOT regenerate `.pyrefly-baseline.json` to silence new type errors; fix them, and only run `pyrefly check --update-baseline` when asked.
 - DO NOT change the `text/plain; version=0.0.4` content-type in `routes.py` — it is protocol-mandated by Rspamd.
 - ONLY touch `REUSE.toml` when adding non-source assets that need explicit annotation.
-- **Test email addresses** must use `@mailexample.de` as the domain. Do not use any other domain in tests.
+- **Test email addresses** must use `@mailexample.test` as the domain (the `.test` TLD is reserved and never resolves, so no test can reach a real host). Do not use any other domain in tests.
 - **Queue conventions** — when modifying queue behaviour:
   - `_run_with_queues()` returns `(result, False)` on success or `(None, True)` on timeout; raises `_ServiceOverloaded` when no fg slot is free.
   - Callers handle `_ServiceOverloaded` → 503, `timed_out=True` → 504.
