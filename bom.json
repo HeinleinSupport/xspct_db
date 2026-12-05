@@ -4461,9 +4461,9 @@
       ],
       "name": "xspct_db",
       "type": "application",
-      "version": "0.10.0"
+      "version": "0.10.1"
     },
-    "timestamp": "2026-12-05T12:24:26.455278+00:00",
+    "timestamp": "2026-12-05T13:44:38.222966+00:00",
     "tools": {
       "components": [
         {
@@ -4567,7 +4567,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:5d28a362-745a-4539-8b0a-8c59de8d24fc",
+  "serialNumber": "urn:uuid:f0671cfc-57d7-467e-9ba6-fe14432504ba",
   "version": 1,
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",

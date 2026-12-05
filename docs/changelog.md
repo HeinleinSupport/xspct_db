@@ -7,6 +7,8 @@
 
 ## Unreleased
 
+## 0.10.1 — 2026-12-05
+
 ### Changed
 - The package declares support for Python 3.13 and 3.14 and needs `redis>=5.0.1` for the `redis`
   extra. The `dev` extra pins `ruff` and `pyrefly` exactly and needs `pytest-asyncio>=0.23.5`; the
