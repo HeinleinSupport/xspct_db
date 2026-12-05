@@ -327,6 +327,11 @@ Patterns are compiled once at startup.  Invalid patterns are logged and skipped.
 Each entry under `xspct_db_queries` defines one named query.
 The `db_type` key selects the backend.
 
+The backend types that are in use are enabled automatically: `xspct_db_types_enabled` is derived
+from the `db_type` of all queries, so the LDAP and MySQL connection pools are created without a
+second switch. Set an entry explicitly (for example `xspct_db_types_enabled: {ldap: false}`) to
+keep a backend's pools from being created; an explicit entry always wins over the derived one.
+
 ### YAML backend
 
 Static data embedded directly in the configuration file.  Useful for small, rarely-changing

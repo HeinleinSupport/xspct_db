@@ -172,6 +172,27 @@ def _normalise_metrics_credentials(cfg: dict[str, Any]) -> None:
     cfg["xspct_db_metrics_auth"]["basic_auth_users"] = users
 
 
+def _derive_types_enabled(cfg: dict[str, Any]) -> None:
+    """Enable every backend type that a configured query uses.
+
+    The LDAP and MySQL pools, their statistics and the pool metrics depend on
+    ``xspct_db_types_enabled``.  Deriving the entries from ``db_type`` means a
+    configuration needs no second switch; an explicit entry, including ``false``,
+    stays as configured.
+    """
+    explicit = cfg.get("xspct_db_types_enabled")
+    if explicit is not None and not isinstance(explicit, dict):
+        logger.warning("xspct_db_types_enabled must be a mapping of backend type to true/false; the setting is ignored")
+        explicit = None
+    types: dict[str, Any] = dict(explicit or {})
+    queries = cfg.get("xspct_db_queries")
+    for query in queries.values() if isinstance(queries, dict) else ():
+        db_type = query.get("db_type") if isinstance(query, dict) else None
+        if isinstance(db_type, str):
+            types.setdefault(db_type, True)
+    cfg["xspct_db_types_enabled"] = types
+
+
 def load(config_path: str) -> dict[str, Any]:
     """Load configuration from *config_path* and merge it over the defaults.
 
@@ -217,6 +238,7 @@ def load(config_path: str) -> dict[str, Any]:
         cfg["xspct_db_api_key"] = [cfg["xspct_db_api_key"]]
 
     _normalise_metrics_credentials(cfg)
+    _derive_types_enabled(cfg)
 
     for legacy in ("enabled", "api_key"):
         if legacy in cfg["xspct_db_metrics_auth"]:

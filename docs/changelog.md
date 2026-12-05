@@ -7,6 +7,12 @@
 
 ## Unreleased
 
+### Fixed
+- `xspct_db_types_enabled` is derived from the `db_type` of the configured queries. Before, a
+  configuration without this undocumented key never created the LDAP and MySQL connection pools and
+  every lookup failed with `500 ... pool not initialised`. An explicit entry, including `false`,
+  is kept
+
 ## 0.10.0 — 2026-12-05
 
 ### Added

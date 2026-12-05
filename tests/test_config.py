@@ -126,6 +126,7 @@ def test_removed_metrics_auth_switches_are_ignored_with_a_warning(tmp_path, capl
 
 
 def test_setup_metrics_reports_missing_usable_credentials(caplog):
+    pytest.importorskip("prometheus_client", reason="prometheus_client not installed")
     from xspct_db.server import create_app
 
     cfg = {
@@ -139,3 +140,56 @@ def test_setup_metrics_reports_missing_usable_credentials(caplog):
     with caplog.at_level(logging.ERROR, logger="xspct_db.metrics"):
         create_app(cfg)
     assert "will reject every request" in caplog.text
+
+
+def test_setup_metrics_without_prometheus_client_disables_endpoint(caplog, monkeypatch):
+    """Without the ``metrics`` extra the app still starts and /metrics stays unregistered."""
+    import sys
+
+    from xspct_db.server import create_app
+
+    # A ``None`` entry in sys.modules makes ``import prometheus_client`` raise ImportError.
+    monkeypatch.setitem(sys.modules, "prometheus_client", None)
+    cfg = {
+        "xspct_db_metrics_enabled": True,
+        "xspct_db_metrics_api_key": ["metrics-key"],
+        "xspct_db_api_header": "X-Api-Key",
+        "xspct_db_api_key": ["test-key"],
+        "xspct_db_queries": {},
+    }
+    with caplog.at_level(logging.ERROR, logger="xspct_db.metrics"):
+        app = create_app(cfg)
+    assert "prometheus-client is not installed" in caplog.text
+    assert all(r.resource is None or r.resource.canonical != "/metrics" for r in app.router.routes())
+
+
+def test_types_enabled_is_derived_from_the_query_db_types(tmp_path):
+    cfg = _load(
+        tmp_path,
+        "xspct_db_queries:\n  a: {db_type: ldap}\n  b: {db_type: mysql}\n  c: {db_type: yaml}\n",
+    )
+    assert cfg["xspct_db_types_enabled"] == {"ldap": True, "mysql": True, "yaml": True}
+
+
+def test_explicit_types_enabled_entries_win_over_the_derived_ones(tmp_path):
+    cfg = _load(
+        tmp_path,
+        "xspct_db_types_enabled: {ldap: false}\nxspct_db_queries:\n  a: {db_type: ldap}\n  b: {db_type: mysql}\n",
+    )
+    assert cfg["xspct_db_types_enabled"] == {"ldap": False, "mysql": True}
+
+
+def test_malformed_types_enabled_is_ignored_with_a_warning(tmp_path, caplog):
+    with caplog.at_level(logging.WARNING):
+        cfg = _load(tmp_path, "xspct_db_types_enabled: ldap\nxspct_db_queries:\n  a: {db_type: ldap}\n")
+    assert cfg["xspct_db_types_enabled"] == {"ldap": True}
+    assert "xspct_db_types_enabled must be a mapping" in caplog.text
+
+
+def test_no_queries_means_no_enabled_types(tmp_path):
+    assert _load(tmp_path, "")["xspct_db_types_enabled"] == {}
+
+
+def test_example_config_loads_and_enables_its_backend():
+    cfg = config.load(str(Path(__file__).resolve().parents[1] / "example-config.yml"))
+    assert cfg["xspct_db_types_enabled"].get("yaml") is True
