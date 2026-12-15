@@ -5,6 +5,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from xspct_db import rewrite
 from xspct_db.rewrite import apply_rewrite_rules, compile_rules
 
 # ---------------------------------------------------------------------------
@@ -118,3 +121,28 @@ def test_apply_sasl_realm_stripping():
     assert apply_rewrite_rules("user@realm", rules) == "user@canonical.example.com"
     # Other addresses untouched.
     assert apply_rewrite_rules("user@other.realm.com", rules) == "user@other.realm.com"
+
+
+# ---------------------------------------------------------------------------
+# Invalid rule input
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"pattern": 5, "replacement": "x"},
+        {"pattern": ["a"], "replacement": "x"},
+        {"pattern": "(", "replacement": "x"},
+        {"pattern": "a", "replacement": None},
+        "text",
+        None,
+    ],
+)
+def test_compile_rules_skips_invalid_rules(rule):
+    assert rewrite.compile_rules([rule]) == []
+
+
+def test_bad_replacement_template_is_skipped_when_applied():
+    rules = rewrite.compile_rules([{"pattern": "(.+)@a", "replacement": r"\9"}])
+    assert rewrite.apply_rewrite_rules("u@a", rules) == "u@a"

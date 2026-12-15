@@ -60,6 +60,9 @@ def compile_rules(raw: list[dict[str, Any]] | None) -> CompiledRules:
         if not pattern_str:
             logger.warning("rewrite rule #%d: missing 'pattern' -- skipping", i)
             continue
+        if not isinstance(pattern_str, str):
+            logger.warning("rewrite rule #%d: 'pattern' must be a string -- skipping", i)
+            continue
         if replacement is None:
             logger.warning("rewrite rule #%d (%r): missing 'replacement' -- skipping", i, pattern_str)
             continue
