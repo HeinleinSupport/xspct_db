@@ -273,3 +273,65 @@ async def test_global_limit_zero_disables_all_limits(base_cfg, aiohttp_client):
     client = await aiohttp_client(create_app(base_cfg))
     resp = await client.post("/v1/rspamd-settings", json={"uid": "x" * 1000, "rcpts": [ADDR]}, headers=KEY)
     assert resp.status == 200
+
+
+async def test_timeout_header_is_capped_by_maximum(delay_cfg, aiohttp_client):
+    import time
+
+    delay_cfg["xspct_db_request_timeout_header"] = "X-Timeout"
+    delay_cfg["xspct_db_request_timeout_header_max"] = 0.3
+    client = await aiohttp_client(create_app(delay_cfg))
+    for value in ("0.3", "0.31", "999", "inf"):
+        start = time.monotonic()
+        resp = await client.get(f"/v1/query/{ADDR}", headers={**KEY, "X-Timeout": value})
+        assert resp.status == 504, value
+        assert time.monotonic() - start < 0.9, value
+
+
+@pytest.mark.parametrize("users", [[], [""], ["a\x00b@mailexample.test"]])
+async def test_query_json_edge_users(app_client, users):
+    resp = await app_client.post("/v1/query-json", json={"users": users}, headers=KEY)
+    assert resp.status < 500
+
+
+async def test_query_json_users_number_is_400(app_client):
+    resp = await app_client.post("/v1/query-json", json={"users": 5}, headers=KEY)
+    assert resp.status == 400
+
+
+async def test_query_json_max_users_zero(base_cfg, aiohttp_client):
+    base_cfg["xspct_db_query_json_max_users"] = 0
+    client = await aiohttp_client(create_app(base_cfg))
+    resp = await client.post("/v1/query-json", json={"users": [ADDR]}, headers=KEY)
+    assert resp.status < 500
+
+
+@pytest.mark.parametrize("field", ["from-mime", "user", "mta-host", "settings-name", "settings-id"])
+async def test_rspamd_more_type_errors(app_client, field):
+    resp = await app_client.post("/v1/rspamd-settings", json={"uid": "u", "rcpts": [ADDR], field: 5}, headers=KEY)
+    assert resp.status == 400
+
+
+async def test_rspamd_rcpts_limit_zero_is_unlimited(base_cfg, aiohttp_client):
+    base_cfg["xspct_db_rspamd_max_rcpts"] = 0
+    client = await aiohttp_client(create_app(base_cfg))
+    resp = await client.post("/v1/rspamd-settings", json={"uid": "u", "rcpts": [ADDR] * 600}, headers=KEY)
+    assert resp.status == 200
+
+
+@pytest.mark.parametrize("addr", ["", "a\x00b@mailexample.test", "x" * 100000])
+async def test_rspamd_odd_addresses_no_5xx(app_client, addr):
+    resp = await app_client.post("/v1/rspamd-settings", json={"uid": "u", "rcpts": [addr], "from": addr}, headers=KEY)
+    assert resp.status < 500
+
+
+@pytest.mark.parametrize("path", QJ + RS)
+async def test_content_type_mismatch_and_charset(app_client, path):
+    body = json.dumps({"users": [ADDR], "uid": "u", "rcpts": [ADDR]}).encode()
+    for ct in ("application/json; charset=utf-8", "application/json; charset=latin-1"):
+        resp = await app_client.post(path, data=body, headers={"Content-Type": ct, **KEY})
+        assert resp.status == 200, ct
+    resp = await app_client.post(path, data=body, headers={"Content-Type": "application/msgpack", **KEY})
+    assert resp.status == 400
+    resp = await app_client.post(path, data=b"\x81\xa1a\x01", headers=JSON_CT)
+    assert resp.status == 400
