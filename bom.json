@@ -3717,6 +3717,38 @@
       "version": "25.10.0"
     },
     {
+      "bom-ref": "xspct_db==0.11.0",
+      "description": "Multi-backend database query service with Redis caching and Rspamd integration",
+      "externalReferences": [
+        {
+          "comment": "PackageSource: Local",
+          "type": "distribution",
+          "url": "file:///home/cr/git/xspct_db"
+        },
+        {
+          "comment": "from packaging metadata Project-URL: Issues",
+          "type": "issue-tracker",
+          "url": "https://github.com/HeinleinSupport/xspct_db/issues"
+        },
+        {
+          "comment": "from packaging metadata Project-URL: Repository",
+          "type": "vcs",
+          "url": "https://github.com/HeinleinSupport/xspct_db"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "acknowledgement": "declared",
+            "id": "EUPL-1.2"
+          }
+        }
+      ],
+      "name": "xspct_db",
+      "type": "library",
+      "version": "0.11.0"
+    },
+    {
       "bom-ref": "yarl==1.25.1",
       "description": "Yet another URL library",
       "externalReferences": [
@@ -4287,36 +4319,6 @@
       "ref": "roman-numerals==4.1.0"
     },
     {
-      "dependsOn": [
-        "PyYAML==6.0.3",
-        "Sphinx==9.1.0",
-        "aiohttp==3.14.5",
-        "aiohttp_pydantic==2.6.0",
-        "aiomysql==0.3.2",
-        "aioresponses==0.7.9",
-        "bonsai==1.5.5",
-        "cachetools==7.1.7",
-        "cyclonedx-bom==7.3.1",
-        "fakeredis==2.37.1",
-        "furo==2025.12.19",
-        "msgpack==1.2.4",
-        "multidict==7.2.1",
-        "myst-parser==5.1.0",
-        "prometheus_client==0.26.0",
-        "pyrefly==1.5.1",
-        "pytest-aiohttp==1.1.1",
-        "pytest-asyncio==1.4.0",
-        "pytest-cov==7.1.0",
-        "pytest==9.1.1",
-        "redis==8.1.0",
-        "reuse==6.2.0",
-        "ruff==0.17.6",
-        "sphinx-autodoc-typehints==3.13.4",
-        "uvloop==0.22.1"
-      ],
-      "ref": "root-component"
-    },
-    {
       "ref": "rpds-py==2026.6.3"
     },
     {
@@ -4428,6 +4430,36 @@
     },
     {
       "dependsOn": [
+        "PyYAML==6.0.3",
+        "Sphinx==9.1.0",
+        "aiohttp==3.14.5",
+        "aiohttp_pydantic==2.6.0",
+        "aiomysql==0.3.2",
+        "aioresponses==0.7.9",
+        "bonsai==1.5.5",
+        "cachetools==7.1.7",
+        "cyclonedx-bom==7.3.1",
+        "fakeredis==2.37.1",
+        "furo==2025.12.19",
+        "msgpack==1.2.4",
+        "multidict==7.2.1",
+        "myst-parser==5.1.0",
+        "prometheus_client==0.26.0",
+        "pyrefly==1.5.1",
+        "pytest-aiohttp==1.1.1",
+        "pytest-asyncio==1.4.0",
+        "pytest-cov==7.1.0",
+        "pytest==9.1.1",
+        "redis==8.1.0",
+        "reuse==6.2.0",
+        "ruff==0.17.6",
+        "sphinx-autodoc-typehints==3.13.4",
+        "uvloop==0.22.1"
+      ],
+      "ref": "xspct_db==0.11.0"
+    },
+    {
+      "dependsOn": [
         "idna==3.19",
         "multidict==7.2.1",
         "propcache==0.5.2"
@@ -4436,34 +4468,7 @@
     }
   ],
   "metadata": {
-    "component": {
-      "bom-ref": "root-component",
-      "description": "Multi-backend database query service with Redis caching and Rspamd integration",
-      "externalReferences": [
-        {
-          "comment": "from pyproject urls: Issues",
-          "type": "issue-tracker",
-          "url": "https://github.com/HeinleinSupport/xspct_db/issues"
-        },
-        {
-          "comment": "from pyproject urls: Repository",
-          "type": "vcs",
-          "url": "https://github.com/HeinleinSupport/xspct_db"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "acknowledgement": "declared",
-            "id": "EUPL-1.2"
-          }
-        }
-      ],
-      "name": "xspct_db",
-      "type": "application",
-      "version": "0.10.2"
-    },
-    "timestamp": "2026-12-05T15:35:45.267479+00:00",
+    "timestamp": "2026-12-15T15:18:12.805719+00:00",
     "tools": {
       "components": [
         {
@@ -4567,7 +4572,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:d3d47422-41d0-4d09-8e5c-74e3d6c85c13",
+  "serialNumber": "urn:uuid:94049482-240d-4b01-930c-ad4dc0924e0f",
   "version": 1,
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
