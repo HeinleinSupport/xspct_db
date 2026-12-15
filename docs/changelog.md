@@ -7,6 +7,14 @@
 
 ## Unreleased
 
+### Added
+- Length limits for all input values (`xspct_db_input_max_length`, `xspct_db_input_max_lengths`); longer values get 400
+
+### Changed
+- `POST /v1/query-json` and `/v1/rspamd-settings` check the API key before the body (401 before 400)
+- A request body that is not a JSON object gets 400
+- Invalid configuration (wrong top-level shape or value types) aborts startup with a message and exit code 1 instead of a traceback
+
 ## 0.10.2 — 2026-12-05
 
 ### Fixed

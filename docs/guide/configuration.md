@@ -23,6 +23,8 @@ All keys are optional; unspecified keys fall back to the defaults shown below.
 | `xspct_db_foreground_slots` | `30` | Maximum concurrent foreground (client-blocking) queries |
 | `xspct_db_background_slots` | `5` | Maximum concurrent background queries after a timeout |
 | `xspct_db_client_max_size` | `1048576` | Maximum accepted request body size in bytes (default 1 MiB) |
+| `xspct_db_input_max_length` | `320` | Global maximum length of an input value; `0` = unlimited. Caps the per-field defaults |
+| `xspct_db_input_max_lengths` | see below | Per-field limits (merged over the defaults): `address` 320, `uid` 128, `ip` 45, `mta_name` 255, `mta_host` 255, `settings_name` 255, `settings_id` 255. Longer values are answered with 400 |
 | `xspct_db_query_json_max_users` | `500` | Maximum number of users accepted in a single `POST /v1/query-json` request |
 | `xspct_db_rspamd_max_rcpts` | `500` | Maximum number of recipients accepted in a single `POST /v1/rspamd-settings` request (`0`: no limit) |
 | `xspct_db_lowercase_keys` | `false` | Lowercase ASCII letters in lookup addresses and response keys on all lookup endpoints. Backend attribute values keep their case. |

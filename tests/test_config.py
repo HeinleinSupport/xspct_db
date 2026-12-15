@@ -83,8 +83,40 @@ def test_tls_override_still_merges_over_the_defaults(tmp_path):
 @pytest.mark.parametrize("value", ["text", "42"])
 def test_malformed_tls_block_still_stops_startup_instead_of_serving_plaintext(tmp_path, value):
     """Only the metrics auth block is forgiving; a broken TLS block must not fall back to defaults."""
-    with pytest.raises((TypeError, ValueError)):
+    with pytest.raises(SystemExit) as exc:
         _load(tmp_path, f"xspct_db_tls: {value}\n")
+    assert exc.value.code == 1
+
+
+@pytest.mark.parametrize(
+    ("yaml_text", "message"),
+    [
+        ("- a\n- b\n", "top level"),
+        ("just text\n", "top level"),
+        ("xspct_db_local_cache: ~\n", "xspct_db_local_cache must be a mapping"),
+        ("xspct_db_response_cache: 5\n", "xspct_db_response_cache must be a mapping"),
+        ("xspct_db_input_max_lengths: x\n", "xspct_db_input_max_lengths must be a mapping"),
+        ("xspct_db_foreground_slots: abc\n", "xspct_db_foreground_slots must be a number"),
+        ("xspct_db_query_json_max_users: ~\n", "xspct_db_query_json_max_users must be a number"),
+        ("xspct_db_api_key: 5\n", "xspct_db_api_key must be"),
+        ("xspct_db_api_key: [a, 1]\n", "xspct_db_api_key must be"),
+        ("xspct_db_input_max_length: -1\n", "non-negative"),
+        ("xspct_db_input_max_lengths:\n  uid: abc\n", "non-negative"),
+    ],
+)
+def test_invalid_config_exits_with_message(tmp_path, capsys, yaml_text, message):
+    with pytest.raises(SystemExit) as exc:
+        _load(tmp_path, yaml_text)
+    assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert message in err
+    assert "Traceback" not in err
+
+
+def test_input_limit_blocks_are_merged(tmp_path):
+    cfg = _load(tmp_path, "xspct_db_input_max_lengths:\n  uid: 64\n")
+    assert cfg["xspct_db_input_max_lengths"]["uid"] == 64
+    assert "address" not in cfg["xspct_db_input_max_lengths"]
 
 
 def test_blank_metrics_api_key_does_not_warn(tmp_path, caplog):
@@ -193,3 +225,8 @@ def test_no_queries_means_no_enabled_types(tmp_path):
 def test_example_config_loads_and_enables_its_backend():
     cfg = config.load(str(Path(__file__).resolve().parents[1] / "example-config.yml"))
     assert cfg["xspct_db_types_enabled"].get("yaml") is True
+
+
+def test_numeric_strings_are_still_accepted(tmp_path):
+    cfg = _load(tmp_path, 'xspct_db_log_level: "30"\nxspct_db_request_timeout: "5"\n')
+    assert cfg["xspct_db_log_level"] == "30"

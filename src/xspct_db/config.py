@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from typing import Any
+from typing import Any, NoReturn
 
 import yaml
 
@@ -31,6 +31,11 @@ DEFAULTS: dict[str, Any] = {
     "xspct_db_api_key": "changeme",
     "xspct_db_api_key_verify_fail": True,
     "xspct_db_client_max_size": 1048576,  # 1 MiB
+    # Maximum length in characters of every input value (0 = unlimited). Per-field limits in
+    # xspct_db_input_max_lengths override it; see routes.INPUT_FIELD_DEFAULTS for the built-in
+    # per-field values, which never exceed the global limit.
+    "xspct_db_input_max_length": 320,
+    "xspct_db_input_max_lengths": {},
     "xspct_db_rspamd_header": "X-Rspamd-ID",
     "xspct_db_request_timeout": 0,
     "xspct_db_request_timeout_header": "",
@@ -142,6 +147,7 @@ _DEEP_MERGE_KEYS = (
     "xspct_db_latency",
     "xspct_db_local_cache",
     "xspct_db_response_cache",
+    "xspct_db_input_max_lengths",
 )
 
 
@@ -193,6 +199,46 @@ def _derive_types_enabled(cfg: dict[str, Any]) -> None:
     cfg["xspct_db_types_enabled"] = types
 
 
+def _fail(message: str) -> NoReturn:
+    print(f"Invalid configuration: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def _is_number(value: Any) -> bool:
+    """Accept numbers and numeric strings (consumers coerce with int()/float())."""
+    if isinstance(value, bool) or value is None:
+        return False
+    try:
+        float(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _validate(extra: Any) -> None:
+    """Abort with a clear message when *extra* has the wrong shape or value types."""
+    if not isinstance(extra, dict):
+        _fail("the top level must be a mapping of settings")
+    for key in _DEEP_MERGE_KEYS:
+        if key != "xspct_db_metrics_auth" and key in extra and not isinstance(extra[key], dict):
+            _fail(f"{key} must be a mapping")
+    for key, default in DEFAULTS.items():
+        if key not in extra or isinstance(default, (bool, dict)):
+            continue
+        value = extra[key]
+        if _is_number(default) and not _is_number(value):
+            _fail(f"{key} must be a number")
+    api_key = extra.get("xspct_db_api_key")
+    if api_key is not None and not (
+        isinstance(api_key, str) or (isinstance(api_key, list) and all(isinstance(k, str) for k in api_key))
+    ):
+        _fail("xspct_db_api_key must be a string or a list of strings")
+    lengths = list(extra.get("xspct_db_input_max_lengths", {}).values())
+    lengths.append(extra.get("xspct_db_input_max_length", 0))
+    if not all(_is_number(v) and float(v) >= 0 for v in lengths):
+        _fail("xspct_db_input_max_length(s) must contain non-negative numbers")
+
+
 def load(config_path: str) -> dict[str, Any]:
     """Load configuration from *config_path* and merge it over the defaults.
 
@@ -217,6 +263,10 @@ def load(config_path: str) -> dict[str, Any]:
     except yaml.YAMLError as exc:
         logger.exception("YAML parse error in config: %s", exc)
         sys.exit(1)
+
+    if isinstance(extra, list) and all(isinstance(i, tuple) and len(i) == 2 for i in extra):
+        extra = dict(extra)  # top-level !!omap
+    _validate(extra)
 
     # A missing or malformed auth block must not stop the service; /metrics then stays
     # closed. Other blocks (e.g. xspct_db_tls) keep failing loudly on malformed values.

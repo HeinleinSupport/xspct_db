@@ -23,6 +23,18 @@ xspct_db_request_timeout: 0
 # Read a per-request timeout from this header (leave empty to disable)
 xspct_db_request_timeout_header: ""
 
+# Maximum length of input values (0 = unlimited); longer values are answered with 400.
+# The global value caps the built-in per-field defaults; entries below override per field.
+xspct_db_input_max_length: 320
+xspct_db_input_max_lengths:
+  address: 320
+  uid: 128
+  ip: 45
+  mta_name: 255
+  mta_host: 255
+  settings_name: 255
+  settings_id: 255
+
 # Global lookup options for /v1/query, /v1/query-json and /v1/rspamd-settings.
 # Lowercase ASCII lookup and response keys; preserve backend attribute values.
 xspct_db_lowercase_keys: false

@@ -98,3 +98,38 @@ def test_installed_service_serves_requests_without_deprecation_warnings(tmp_path
     assert "uvloop event loop active" in output
     assert "DeprecationWarning" not in output
     assert "WARNING" not in output, output
+
+
+@pytest.mark.parametrize("argv", [["xspct-db"], ["xspct-db", "a.yml", "b.yml"]])
+def test_main_wrong_argument_count_exits_1(monkeypatch, capsys, argv):
+    from xspct_db import __main__ as entry
+
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as exc:
+        entry.main()
+    assert exc.value.code == 1
+    assert "Usage" in capsys.readouterr().err
+
+
+def test_run_missing_or_directory_config_exits_1(tmp_path, capsys):
+    for path in (tmp_path / "missing.yml", tmp_path):
+        with pytest.raises(SystemExit) as exc:
+            server.run(str(path))
+        assert exc.value.code == 1
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_run_unreadable_config_exits_1(tmp_path):
+    import os
+
+    path = tmp_path / "locked.yml"
+    path.write_text("xspct_db_api_key: k\n")
+    path.chmod(0)
+    try:
+        if os.access(path, os.R_OK):
+            pytest.skip("running with privileges that ignore file modes")
+        with pytest.raises(SystemExit) as exc:
+            server.run(str(path))
+        assert exc.value.code == 1
+    finally:
+        path.chmod(0o600)

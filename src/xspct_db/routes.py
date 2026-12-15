@@ -199,6 +199,38 @@ def _invalid_body_response() -> web.Response:
     return web.Response(status=400, text="400 Bad Request")
 
 
+INPUT_FIELD_DEFAULTS = {
+    "address": 320,
+    "uid": 128,
+    "ip": 45,
+    "mta_name": 255,
+    "mta_host": 255,
+    "settings_name": 255,
+    "settings_id": 255,
+}
+
+
+def _input_limit(cfg: dict[str, Any], field: str) -> int:
+    """Return the maximum length of input *field* (0 = unlimited).
+
+    An explicit per-field limit wins; otherwise the built-in field default is capped by
+    the global limit, and a global ``0`` disables the limit.
+    """
+    limits = cfg.get("xspct_db_input_max_lengths") or {}
+    if field in limits:
+        return int(float(limits[field]))
+    global_limit = int(float(cfg.get("xspct_db_input_max_length", 320)))
+    if global_limit == 0:
+        return 0
+    return min(global_limit, INPUT_FIELD_DEFAULTS.get(field, global_limit))
+
+
+def _too_long(cfg: dict[str, Any], field: str, *values: Any) -> bool:
+    """Return True when any string in *values* exceeds the limit of *field*."""
+    limit = _input_limit(cfg, field)
+    return limit > 0 and any(isinstance(v, str) and len(v) > limit for v in values)
+
+
 def _detect_response_format(request: web.Request) -> str:
     """Return ``"msgpack"`` or ``"json"`` for the response body encoding.
 
@@ -891,7 +923,8 @@ class QueryView(PydanticView):
 
         fmt = _detect_response_format(self.request)
         user = _lookup_address(unquote(user), cfg)
-
+        if _too_long(cfg, "address", user):
+            return _log_response(s, _invalid_body_response())
         # Apply address rewrite rules before prefilter and cache lookup.
         # query_user is the canonical address used for cache + backend;
         # user (original) is preserved as the response key.
@@ -1210,9 +1243,12 @@ class QueryJsonView(PydanticView):
         s = add_rspamd_id(s_id, self.request.headers.get(cfg["xspct_db_rspamd_header"]))
         latency.set_tag(s)
 
+        if not verify_api_key(s, self.request.headers.get(cfg["xspct_db_api_header"]), cfg):
+            return _log_response(s, web.Response(status=401, text="401 Unauthorized"))
+
         raw_body = await self.request.read()
         parsed_body: Any = _parse_body(raw_body, self.request.headers.get("Content-Type", ""))
-        if raw_body and parsed_body is _PARSE_FAILED:
+        if raw_body and (parsed_body is _PARSE_FAILED or not isinstance(parsed_body, dict)):
             return _log_response(s, _invalid_body_response())
 
         try:
@@ -1222,13 +1258,12 @@ class QueryJsonView(PydanticView):
 
         _log_request(s, self.request, body=parsed_body)
 
-        if not verify_api_key(s, self.request.headers.get(cfg["xspct_db_api_header"]), cfg):
-            return _log_response(s, web.Response(status=401, text="401 Unauthorized"))
-
         max_users = int(cfg.get("xspct_db_query_json_max_users", 500))
         if len(query_req.users) > max_users:
             logger.warning("%s - query-json user count %d exceeds limit %d", s, len(query_req.users), max_users)
             return _log_response(s, web.Response(status=400, text="400 Bad Request: too many users"))
+        if _too_long(cfg, "address", *query_req.users):
+            return _log_response(s, web.Response(status=400, text="400 Bad Request: value too long"))
 
         # Apply rewrite rules then prefilter on the canonical (rewritten) addresses.
         # rewrite_map: original -> canonical; originals are the response keys.
@@ -1504,10 +1539,17 @@ class RspamdSettingsView(PydanticView):
         cfg: dict[str, Any] = self.request.app["config"]
         s_id = generate_session_id()
 
+        if not verify_api_key(
+            add_rspamd_id(s_id, self.request.headers.get(cfg["xspct_db_rspamd_header"])),
+            self.request.headers.get(cfg["xspct_db_api_header"]),
+            cfg,
+        ):
+            return _log_response(f"<{s_id}>", web.Response(status=401, text="401 Unauthorized"))
+
         # Read and parse body first so uid is available for the session tag.
         raw_body = await self.request.read()
         parsed_body: Any = _parse_body(raw_body, self.request.headers.get("Content-Type", ""))
-        if raw_body and parsed_body is _PARSE_FAILED:
+        if raw_body and (parsed_body is _PARSE_FAILED or not isinstance(parsed_body, dict)):
             return _log_response(f"<{s_id}>", _invalid_body_response())
 
         # Construct the model explicitly from the parsed dict to avoid any
@@ -1538,8 +1580,19 @@ class RspamdSettingsView(PydanticView):
 
         _log_request(s, self.request, body=parsed_body)
 
-        if not verify_api_key(s, self.request.headers.get(cfg["xspct_db_api_header"]), cfg):
-            return _log_response(s, web.Response(status=401, text="401 Unauthorized"))
+        if any(
+            _too_long(cfg, field, *values)
+            for field, values in (
+                ("address", (rspamd_req.from_addr, rspamd_req.from_mime, rspamd_req.user, *rspamd_req.rcpts)),
+                ("uid", (rspamd_req.uid,)),
+                ("ip", (rspamd_req.ip,)),
+                ("mta_name", (rspamd_req.mta_name,)),
+                ("mta_host", (rspamd_req.mta_host,)),
+                ("settings_name", (rspamd_req.settings_name,)),
+                ("settings_id", (rspamd_req.settings_id,)),
+            )
+        ):
+            return _log_response(s, web.Response(status=400, text="400 Bad Request: value too long"))
 
         max_rcpts = int(cfg.get("xspct_db_rspamd_max_rcpts", 500))
         if max_rcpts > 0 and len(rspamd_req.rcpts) > max_rcpts:
