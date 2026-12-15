@@ -165,7 +165,7 @@ def _compile_patterns(cfg: dict[str, Any]) -> list[re.Pattern[str]]:
     for raw in cfg.get("xspct_db_prefilter_patterns", {}).get("patterns", []):
         try:
             compiled.append(re.compile(raw))
-        except re.error as exc:
+        except (re.error, TypeError) as exc:
             logger.error("prefilter: invalid pattern %r: %s", raw, exc)
     return compiled
 

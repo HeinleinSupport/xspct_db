@@ -680,3 +680,31 @@ def test_stats_domain_count_gauge():
     new_set = frozenset(["mailexample.test", "example.org", "test.de"])
     pf._validate_and_apply(new_set, cfg)
     assert xstats.stats["prefilter_domain_count"] == 3
+
+
+def test_load_file_non_utf8_does_not_raise(tmp_path):
+    path = tmp_path / "domains.txt"
+    path.write_bytes(b"\xff\xfe\x00bad\n")
+    failures: set[str] = set()
+    assert pf._load_file(str(path), failures) == frozenset()
+    assert failures == {"file"}
+
+
+def test_load_file_empty_and_missing(tmp_path):
+    empty = tmp_path / "empty.txt"
+    empty.write_text("")
+    assert pf._load_file(str(empty)) == frozenset()
+    assert pf._load_file(str(tmp_path / "missing.txt")) == frozenset()
+
+
+def test_load_file_many_lines(tmp_path):
+    path = tmp_path / "big.txt"
+    path.write_text("".join(f"d{i}.mailexample.test\n" for i in range(50000)))
+    assert len(pf._load_file(str(path))) == 50000
+
+
+@pytest.mark.parametrize("raw", [5, None, ["a"], {"a": 1}, "(", ""])
+def test_compile_patterns_tolerates_invalid_entries(raw):
+    cfg = {"xspct_db_prefilter_patterns": {"patterns": [raw, r"^ok@"]}}
+    compiled = pf._compile_patterns(cfg)
+    assert any(p.pattern == r"^ok@" for p in compiled)
