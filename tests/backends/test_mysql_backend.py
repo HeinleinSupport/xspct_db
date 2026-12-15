@@ -463,3 +463,12 @@ async def test_query_attributes_rows_matched_in_another_case(rows, expected):
         assert error is False
         assert u2p == expected
     assert set(ud["users"]) == {row["uid"] for row in rows}
+
+
+@pytest.mark.parametrize("value", ["'", "a' OR '1'='1", "%", ";", "-- x", "a\x00b", "\\"])
+def test_sql_fragment_values_only_become_parameters(value):
+    """Hostile values must end up in the parameter list, never in the SQL text."""
+    qc = {"query": "SELECT * FROM t WHERE mail = '<U>'", "query_replace": {"<U>": "mail"}}
+    sql, params = mysql_backend._build_sql_fragment("s", "mail = '<U>'", {"mail": value}, qc, {})
+    assert sql == "mail = %s"
+    assert params == [value]

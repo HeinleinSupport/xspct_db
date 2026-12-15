@@ -442,3 +442,14 @@ async def test_query_multi_address_attribution_alias_in_row(stored_local, compet
     assert error is False
     pkey = f"{stored_local}@mailexample.test"
     assert u2p == {"cr@mailexample.test": pkey, "cr-alias@mailexample.test": pkey}
+
+
+@pytest.mark.parametrize("value", ["a)(uid=*", "*)(|(uid=*", "a\\b", "a\x00b", "(", ")"])
+def test_filter_value_is_escaped_by_real_bonsai(value):
+    """Filter metacharacters in the user value must never reach the filter unescaped."""
+    bonsai = pytest.importorskip("bonsai")
+    qc = {"search_filter": "(mail=<U>)", "search_filter_replace": {"<U>": "mail"}}
+    result = ldap_backend._build_ldap_filter("s", {"mail": value}, qc, {}, bonsai)
+    inner = result[len("(mail=") : -1]
+    assert not any(c in inner for c in "()*\x00")
+    assert result.count("(") == 1 and result.count(")") == 1

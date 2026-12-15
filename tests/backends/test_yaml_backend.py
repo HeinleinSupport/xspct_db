@@ -89,3 +89,27 @@ async def test_yaml_missing_yaml_root_returns_empty():
     ud, _, err = await query("s", "users", users, {"users": {}}, {}, cfg)
     assert err is False
     assert ud["users"] == {}
+
+
+async def test_yaml_malformed_records_do_not_fail():
+    """Non-dict entries, None values and non-string values are tolerated."""
+    cfg = _cfg(
+        {
+            "bad1": "text",
+            "bad2": None,
+            "bad3": ["x"],
+            "ok@mailexample.test": {"mail": 5, "aliases": None, "x": {"a": 1}},
+        }
+    )
+    users = [{"username": "ok@mailexample.test"}, {"username": "5"}]
+    _, _, err = await query("s", "users", users, {"users": {}}, {}, cfg)
+    assert err is False
+
+
+async def test_yaml_yaml_root_not_a_mapping():
+    cfg = _cfg()
+    cfg["xspct_db_yaml_data"] = {"users": ["a", "b"]}
+    users = [{"username": "alice@mailexample.test"}]
+    ud, _, err = await query("s", "users", users, {"users": {}}, {}, cfg)
+    assert err is False
+    assert ud["users"] == {}
